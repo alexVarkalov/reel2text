@@ -1,8 +1,10 @@
-"""Download a reel (video) or a photo post (images) with yt-dlp: anonymous first, browser cookies as fallback."""
+"""Download a reel / TikTok (video) or a photo post (images) with yt-dlp: anonymous first, browser cookies as fallback."""
 
 from __future__ import annotations
 
 import re
+import urllib.request
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -10,14 +12,48 @@ import yt_dlp
 
 MAX_IMAGES = 20  # Instagram carousels have at most 20 slides
 _SHORTCODE_RE = re.compile(r"instagram\.com/(?:[\w.]+/)?(?:reels?|p|tv)/([A-Za-z0-9_-]+)")
+_TIKTOK_RE = re.compile(r"tiktok\.com/(?:@[\w.-]*/)?(video|photo)/(\d+)")
+_TIKTOK_SHORT_RE = re.compile(r"^https?://(?:(?:vm|vt)\.tiktok\.com|(?:www\.|m\.)?tiktok\.com/t)/\w+")
 
 
 def shortcode(url: str) -> str:
-    """Extract the shortcode from an Instagram URL without touching the network."""
-    m = _SHORTCODE_RE.search(url)
-    if not m:
-        raise ValueError(f"not an Instagram reel/post URL: {url}")
-    return m.group(1)
+    """The post's id: an Instagram shortcode or a TikTok video id. Only TikTok short links touch the network."""
+    url = resolve(url)
+    if m := _SHORTCODE_RE.search(url):
+        return m.group(1)
+    if m := _TIKTOK_RE.search(url):
+        if m.group(1) == "photo":
+            raise ValueError("TikTok photo posts are not supported")
+        return m.group(2)
+    raise ValueError(f"not an Instagram or TikTok post URL: {url}")
+
+
+@lru_cache(maxsize=256)
+def resolve(url: str) -> str:
+    """Expand a TikTok short link (vm.tiktok.com/..., tiktok.com/t/...) to the full post URL; other URLs as they are."""
+    url = url.strip()
+    if not _TIKTOK_SHORT_RE.match(url):
+        return url
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            final = resp.geturl()
+    except Exception as e:  # noqa: BLE001 - network errors come in several types
+        raise ValueError(f"could not open the TikTok short link: {e}") from None
+    return final.split("?")[0]
+
+
+def platform(url: str) -> str:
+    return "TikTok" if "tiktok.com" in url else "Instagram"
+
+
+def author(info: dict[str, Any]) -> tuple[str, str]:
+    """(handle without @, display name). Instagram puts the handle in `channel`, TikTok in `uploader`."""
+    if str(info.get("extractor_key") or info.get("extractor") or "").lower().startswith("tiktok"):
+        handle = info.get("uploader") or info.get("uploader_id") or "unknown"
+        return handle, info.get("channel") or handle
+    handle = info.get("channel") or info.get("uploader_id") or info.get("uploader") or "unknown"
+    return handle, info.get("uploader") or handle
 
 
 class Fetcher:

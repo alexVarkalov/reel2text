@@ -8,7 +8,7 @@ from .claude import ask_json
 from .pipeline import ReelResult
 
 _SYSTEM = (
-    "You turn the extracted text of an Instagram post (a Reel or a photo post) into a note for a personal knowledge base "
+    "You turn the extracted text of an Instagram post (a Reel or a photo post) or a TikTok video into a note for a personal knowledge base "
     "and, when the content warrants it, into concrete to-do items."
 )
 

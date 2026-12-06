@@ -112,6 +112,7 @@ def _price(model: str, tokens_in: int, tokens_out: int) -> float:
 
 def probe(url: str, cookies_browser: str | None = None) -> dict[str, Any]:
     """Metadata without downloading: author, duration, caption, and n_images (> 0 for a photo post)."""
+    url = fetch.resolve(url)
     opts = fetch._opts(cookies_browser, ignore_no_formats_error=True)
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
@@ -168,6 +169,7 @@ _backend: transcribe.Backend | None = None  # Whisper model, loaded once per pro
 
 def process_reel(url: str, s: Settings, fetcher: fetch.Fetcher, on_step: Callable[[str], None] = print) -> ReelResult:
     global _backend
+    url = fetch.resolve(url)  # a TikTok short link becomes the full URL, stored in the result
     code = fetch.shortcode(url)
     spent_before = claude.spent_usd
     s.out.mkdir(parents=True, exist_ok=True)
@@ -211,8 +213,7 @@ def process_reel(url: str, s: Settings, fetcher: fetch.Fetcher, on_step: Callabl
                     ocr_lang = s.lang or (tr.language if tr.has_speech else None)
                     ocr_lines = ocr.ocr_local(frames, ocr_lang, min_conf=s.ocr_min_conf)
 
-        author = info.get("channel") or info.get("uploader_id") or info.get("uploader") or "unknown"
-        author_name = info.get("uploader") or author
+        author, author_name = fetch.author(info)
         fixes: list[tuple[str, str]] = []
         if s.llm_fix and tr.has_speech:
             on_step("fixing names and terms in the transcript")
