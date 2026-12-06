@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>reel2text</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --line: #e3e1dc;
+    --accent: #3b5bdb; --accent-soft: #e8ecfd; --ok: #2b8a3e; --err: #c92a2a; --warn: #b7791f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161618; --card: #1f1f22; --text: #ececee; --muted: #9a9aa0; --line: #2f2f34;
+      --accent: #7c96ff; --accent-soft: #262c44; --ok: #69db7c; --err: #ff8787; --warn: #f4c06a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 20px 80px; }
+  header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .chips { display: flex; gap: 8px; margin-left: auto; font-size: 13px; color: var(--muted); }
+  .chip { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; }
+  .chip.on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px;
+          margin-bottom: 14px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+             margin: 0 0 12px; font-weight: 600; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  input[type=text], input:not([type]), textarea, select {
+    width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 9px 11px; }
+  textarea { min-height: 150px; resize: vertical; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+           border-radius: 8px; padding: 9px 16px; cursor: pointer; white-space: nowrap; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+  .tiers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+  @media (max-width: 640px) { .tiers { grid-template-columns: 1fr 1fr; } }
+  .tier { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .tier input { display: none; }
+  .tier.sel { border-color: var(--accent); background: var(--accent-soft); }
+  .tier b { display: block; } .tier .price { font-size: 18px; font-weight: 600; margin: 2px 0; }
+  .tier .desc { font-size: 12px; color: var(--muted); }
+  ol.steps { margin: 0; padding-left: 20px; } ol.steps li { margin: 3px 0; }
+  ol.steps li.cur { font-weight: 600; } ol.steps li.err { color: var(--err); }
+  .stars { color: var(--warn); letter-spacing: 1px; }
+  .title { font-size: 20px; font-weight: 650; margin: 0 0 4px; letter-spacing: -0.01em; }
+  details { border-top: 1px solid var(--line); padding: 10px 0 2px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .text { white-space: pre-wrap; margin-top: 8px; }
+  ul.lines { margin: 8px 0 0; padding-left: 20px; }
+  .hubs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .hub { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer; }
+  .hub.sel { background: var(--accent-soft); border-color: var(--accent); }
+  .task { display: grid; grid-template-columns: 22px 1fr; gap: 6px 10px; padding: 10px 0;
+          border-top: 1px solid var(--line); }
+  .task:first-of-type { border-top: 0; }
+  .task .fields { display: grid; gap: 6px; }
+  .task .meta { display: grid; grid-template-columns: 2fr 1fr; gap: 6px; }
+  .msg { margin-top: 10px; font-size: 14px; } .msg.ok { color: var(--ok); } .msg.err { color: var(--err); }
+  a { color: var(--accent); }
+  .history a { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); text-decoration: none;
+               color: inherit; } .history a:first-child { border-top: 0; }
+  .history .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spacer { flex: 1; }
+  .row.wrap { flex-wrap: wrap; }
+  .user { font-size: 13px; color: var(--muted); }
+  .user button { padding: 2px 9px; font-size: 13px; margin-left: 6px; }
+  #login-card { max-width: 360px; margin: 40px auto; display: grid; gap: 10px; }
+  @media (max-width: 640px) {
+    main { padding: 16px 12px 60px; }
+    header { flex-wrap: wrap; }
+    input, textarea, select { font-size: 16px; }  /* iOS zooms into smaller inputs */
+    .task .meta { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>reel2text</h1>
+    <div class="chips"><span class="chip" id="chip-obs">Obsidian</span><span class="chip" id="chip-td">Todoist</span>
+      <span class="user hidden" id="user"><span id="user-name"></span><button id="logout">Выйти</button></span></div>
+  </header>
+
+  <form class="card hidden" id="login-card">
+    <h2>Вход</h2>
+    <input id="login-name" placeholder="Имя" autocomplete="username" autocapitalize="none">
+    <input id="login-pw" type="password" placeholder="Пароль" autocomplete="current-password">
+    <button class="primary">Войти</button>
+    <div class="msg err" id="login-msg"></div>
+  </form>
+
+  <div id="app" class="hidden">
+
+  <form class="card row" id="url-form">
+    <input id="url" placeholder="Ссылка на Instagram Reel" autocomplete="off" autofocus>
+    <button class="primary" id="go">Оценить</button>
+  </form>
+
+  <section class="card hidden" id="estimate">
+    <h2>1 · Цена</h2>
+    <div id="est-meta"></div>
+    <div class="tiers" id="tiers"></div>
+    <div class="row">
+      <span class="muted" id="cached-note"></span><span class="spacer"></span>
+      <button class="hidden" id="open-cached">Открыть готовый</button>
+      <button class="primary" id="start">Запустить</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="progress">
+    <h2>2 · Обработка</h2>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <section class="card hidden" id="result">
+    <h2>3 · Результат</h2>
+    <div id="analysis"></div>
+    <div id="no-analysis" class="row hidden" style="margin-bottom:10px">
+      <span class="muted">Анализа нет (уровень free).</span><span class="spacer"></span>
+      <button id="analyze-btn">Проанализировать (~$0.02)</button>
+    </div>
+    <details open id="d-tr"><summary>Транскрипт</summary><div class="text" id="tr"></div></details>
+    <details id="d-ocr"><summary>Текст на экране</summary><ul class="lines" id="ocr"></ul></details>
+    <details id="d-cap"><summary>Подпись автора</summary><div class="text" id="cap"></div></details>
+    <p class="muted" id="res-meta"></p>
+  </section>
+
+  <section class="card hidden" id="share-card">
+    <h2>Скопировать или скачать</h2>
+    <div class="row wrap">
+      <button class="primary" id="copy-short">Скопировать конспект</button>
+      <button id="copy-full">Скопировать всё</button>
+      <a id="download-md"><button>Скачать .md</button></a>
+    </div>
+    <div class="msg" id="share-msg"></div>
+  </section>
+
+  <section class="card hidden" id="obs-card">
+    <h2>Заметка в Obsidian</h2>
+    <input id="note-title" placeholder="Заголовок заметки">
+    <div class="hubs" id="hubs"></div>
+    <div class="row" style="margin-bottom:10px">
+      <select id="hub-add"><option value="">+ добавить хаб…</option></select>
+    </div>
+    <textarea id="note-body"></textarea>
+    <p class="muted">Исходные тексты добавятся свёрнутыми блоками, ссылки — в Zero-Links и External Links.</p>
+    <div class="row wrap" id="save-btns"><span class="spacer"></span></div>
+    <div class="msg" id="note-msg"></div>
+  </section>
+
+  <section class="card hidden" id="td-card">
+    <h2>Задачи в Todoist</h2>
+    <div id="tasks"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="add-task">+ Задача</button><span class="spacer"></span>
+      <button class="primary" id="create-tasks">Создать задачи</button>
+    </div>
+    <div class="msg" id="td-msg"></div>
+  </section>
+
+  <section class="card" id="history-card">
+    <h2>История</h2>
+    <div class="history" id="history"><span class="muted">Пока пусто.</span></div>
+  </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  for (const k of kids) n.append(k);
+  return n;
+};
+const usd = (x) => !x ? "$0" : "~$" + x.toFixed(x < 0.1 ? 3 : 2);
+const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
+
+let cfg = {}, url = "", code = "", tier = "", reel = null, dests = [], allHubs = [], selHubs = [];
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("нужно войти"); }
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+
+function showLogin() {
+  show("app", false); show("user", false); show("login-card");
+  $("chip-obs").classList.add("hidden"); $("chip-td").classList.add("hidden");
+  $("login-name").focus();
+}
+$("login-card").onsubmit = async (e) => {
+  e.preventDefault();
+  $("login-msg").textContent = "";
+  try {
+    await api("/api/login", { method: "POST", body: { name: $("login-name").value, password: $("login-pw").value } });
+    $("login-pw").value = "";
+    await start();
+  } catch (err) { $("login-msg").textContent = err.message === "wrong name or password" ? "Неверное имя или пароль" : err.message; }
+};
+$("logout").onclick = async () => { await api("/api/logout", { method: "POST" }); location.hash = ""; location.reload(); };
+
+async function init() {
+  cfg = await api("/api/config");
+  show("login-card", false); show("app");
+  show("user", cfg.auth); $("user-name").textContent = cfg.user;
+  // with users, hide integrations this user doesn't have instead of hinting at the config file
+  $("chip-obs").classList.toggle("hidden", cfg.auth && !cfg.obsidian);
+  $("chip-td").classList.toggle("hidden", cfg.auth && !cfg.todoist);
+  $("chip-obs").classList.toggle("on", cfg.obsidian);
+  $("chip-td").classList.toggle("on", cfg.todoist);
+  $("chip-obs").title = cfg.obsidian ? cfg.vault : "настройте obsidian.vault в " + cfg.config_path;
+  $("chip-td").title = cfg.todoist ? "токен задан" : "настройте todoist.token в " + cfg.config_path;
+  $("save-btns").replaceChildren(el("span", { className: "spacer" }), ...cfg.folders.map((f, i) => {
+    const b = el("button", { className: i === 0 ? "primary" : "", textContent: "Сохранить в " + f });
+    b.onclick = () => saveNote(f);
+    return b;
+  }));
+  if (cfg.obsidian) allHubs = await api("/api/obsidian/hubs");
+  if (cfg.todoist) dests = await api("/api/todoist/destinations").catch(() => []);
+  loadHistory();
+}
+
+async function loadHistory() {
+  const items = await api("/api/reels");
+  const h = $("history");
+  if (!items.length) return;
+  h.replaceChildren(...items.map((it) => {
+    const a = el("a", { href: "#" + it.code });
+    a.append(el("span", { className: "stars", textContent: it.score ? "★".repeat(it.score) : "·" }),
+             el("span", { className: "t", textContent: it.title || "@" + it.author + " — " + it.code }),
+             el("span", { className: "muted", textContent: [it.exports.obsidian && "📝", it.exports.todoist && "✓"].filter(Boolean).join(" ") }));
+    a.onclick = (e) => { e.preventDefault(); code = it.code; openReel(); };
+    return a;
+  }));
+}
+
+// ---------- 1. estimate ----------
+$("url-form").onsubmit = async (e) => {
+  e.preventDefault();
+  url = $("url").value.trim();
+  if (!url) return;
+  ["estimate", "progress", "result", "share-card", "obs-card", "td-card"].forEach((id) => show(id, false));
+  $("go").disabled = true; $("go").textContent = "Проверяю…";
+  try {
+    const est = await api("/api/estimate", { method: "POST", body: { url } });
+    code = est.code;
+    const mins = est.duration ? Math.round(est.duration) + " с" : "длительность неизвестна, оценка для ~60 с";
+    $("est-meta").replaceChildren(
+      el("div", {}, el("b", { textContent: "@" + (est.author || "?") }), " · " + mins),
+      el("div", { className: "muted", textContent: est.caption }));
+    tier = cfg.default_tier;
+    $("tiers").replaceChildren(...est.tiers.map((t) => {
+      const lab = el("label", { className: "tier" + (t.name === tier ? " sel" : "") },
+        el("input", { type: "radio", name: "tier", value: t.name, checked: t.name === tier }),
+        el("b", { textContent: t.name }), el("div", { className: "price", textContent: usd(t.cost) }),
+        el("div", { className: "desc", textContent: t.desc }));
+      lab.onclick = () => { tier = t.name; document.querySelectorAll(".tier").forEach((x) => x.classList.toggle("sel", x === lab)); };
+      return lab;
+    }));
+    $("cached-note").textContent = est.cached ? "Этот рилс уже обработан." : "Оценка сверху, с учётом анализа.";
+    show("open-cached", est.cached);
+    $("start").textContent = est.cached ? "Обработать заново" : "Запустить";
+    show("estimate");
+  } catch (err) {
+    alertMsg(err.message);
+  } finally {
+    $("go").disabled = false; $("go").textContent = "Оценить";
+  }
+};
+function alertMsg(text) {
+  show("estimate");
+  $("est-meta").replaceChildren(el("div", { className: "msg err", textContent: text }));
+  $("tiers").replaceChildren(); show("open-cached", false); $("cached-note").textContent = "";
+}
+$("open-cached").onclick = () => openReel();
+
+// ---------- 2. process ----------
+$("start").onclick = async () => {
+  $("start").disabled = true;
+  show("progress"); ["result", "share-card", "obs-card", "td-card"].forEach((id) => show(id, false));
+  const steps = $("steps"); steps.replaceChildren();
+  try {
+    const { job_id } = await api("/api/jobs", { method: "POST", body: { url, tier } });
+    const es = new EventSource(`/api/jobs/${job_id}/events`);
+    es.onmessage = (m) => {
+      const ev = JSON.parse(m.data);
+      steps.querySelectorAll("li.cur").forEach((li) => { li.classList.remove("cur"); li.textContent = "✓ " + li.textContent; });
+      if (ev.type === "step") steps.append(el("li", { className: "cur", textContent: ev.message }));
+      if (ev.type === "error") { steps.append(el("li", { className: "err", textContent: "Ошибка: " + ev.message })); finish(); }
+      if (ev.type === "done") { steps.append(el("li", { textContent: "✓ готово" })); finish(); code = ev.code; openReel(); loadHistory(); }
+    };
+    es.onerror = () => { es.close(); $("start").disabled = false; };
+    const finish = () => { es.close(); $("start").disabled = false; };
+  } catch (err) {
+    steps.append(el("li", { className: "err", textContent: err.message }));
+    $("start").disabled = false;
+  }
+};
+
+// ---------- 3. result ----------
+async function openReel() {
+  reel = await api("/api/reels/" + code);
+  url = reel.url;
+  show("result");
+  const a = reel.analysis;
+  show("no-analysis", !a);
+  $("analysis").replaceChildren(...(a ? [
+    el("p", { className: "title", textContent: a.title }),
+    el("p", {}, el("span", { className: "stars", textContent: "★".repeat(a.score) + "☆".repeat(5 - a.score) }),
+       " " + a.score_reason),
+    el("p", { textContent: a.summary }),
+  ] : []));
+  let tr = reel.has_speech ? reel.transcript : "Речи нет (VAD нашёл " + reel.speech_s.toFixed(1) + " с).";
+  $("tr").textContent = tr;
+  if (reel.fixes.length) $("tr").append(el("div", { className: "muted",
+    textContent: "\nИсправлено Claude: " + reel.fixes.map(([f, t]) => `«${f}» → «${t}»`).join("; ") }));
+  $("ocr").replaceChildren(...(reel.ocr_lines || []).map((l) => el("li", { textContent: l })));
+  if (!reel.ocr_lines) $("ocr").replaceChildren(el("li", { className: "muted", textContent: "не извлекался" }));
+  $("cap").textContent = reel.caption || "—";
+  $("res-meta").replaceChildren(
+    `@${reel.author} · ${reel.upload_date} · ${Math.round(reel.duration)} с · стоимость ${usd(reel.cost_usd)} · `,
+    el("a", { href: reel.url, target: "_blank", textContent: "Instagram" }));
+  location.hash = code;
+  renderShare(); renderObsidian(); renderTodoist();
+}
+
+// ---------- copy / download ----------
+function renderShare() {
+  show("share-card");
+  show("copy-short", !!reel.analysis);
+  $("copy-full").className = reel.analysis ? "" : "primary";
+  $("copy-full").textContent = reel.analysis ? "Скопировать всё" : "Скопировать текст";
+  $("download-md").href = `/api/reels/${code}/export?fmt=md`;
+  $("share-msg").textContent = "";
+}
+async function copyText(text) {
+  if (window.isSecureContext && navigator.clipboard) return navigator.clipboard.writeText(text);
+  // plain http on the local network has no Clipboard API: copy through a hidden textarea
+  const ta = el("textarea", { value: text, readOnly: true });
+  ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  document.body.append(ta); ta.select(); ta.setSelectionRange(0, text.length);
+  const ok = document.execCommand("copy"); ta.remove();
+  if (!ok) throw new Error("браузер не дал скопировать");
+}
+async function share(full) {
+  try {
+    const r = await fetch(`/api/reels/${code}/export?full=${full ? 1 : 0}`);
+    if (!r.ok) throw new Error(r.statusText);
+    await copyText(await r.text());
+    $("share-msg").className = "msg ok"; $("share-msg").textContent = "Скопировано, можно вставлять.";
+  } catch (err) { $("share-msg").className = "msg err"; $("share-msg").textContent = err.message; }
+}
+$("copy-short").onclick = () => share(false);
+$("copy-full").onclick = () => share(true);
+$("analyze-btn").onclick = async () => {
+  $("analyze-btn").disabled = true; $("analyze-btn").textContent = "Анализирую…";
+  try { await api(`/api/reels/${code}/analyze`, { method: "POST", body: {} }); await openReel(); loadHistory(); }
+  catch (err) { $("analyze-btn").textContent = "Ошибка: " + err.message; }
+  finally { $("analyze-btn").disabled = false; }
+};
+
+// ---------- 4. Obsidian ----------
+function renderObsidian() {
+  const a = reel.analysis;
+  show("obs-card", cfg.obsidian && !!a);
+  if (!cfg.obsidian || !a) return;
+  $("note-title").value = a.title;
+  $("note-body").value = reel.note_body;
+  selHubs = [...a.hubs];
+  drawHubs();
+  const done = reel.exports.obsidian;
+  $("note-msg").className = "msg" + (done ? " ok" : "");
+  $("note-msg").textContent = done ? "Уже сохранено: " + done : "";
+}
+function drawHubs() {
+  $("hubs").replaceChildren(...selHubs.map((h) => {
+    const c = el("span", { className: "hub sel", textContent: h + " ✕", title: "убрать" });
+    c.onclick = () => { selHubs = selHubs.filter((x) => x !== h); drawHubs(); };
+    return c;
+  }));
+  $("hub-add").replaceChildren(el("option", { value: "", textContent: "+ добавить хаб…" }),
+    ...allHubs.filter((h) => !selHubs.includes(h)).map((h) => el("option", { value: h, textContent: h })));
+}
+$("hub-add").onchange = (e) => { if (e.target.value) { selHubs.push(e.target.value); drawHubs(); } };
+async function saveNote(folder) {
+  const btns = $("save-btns").querySelectorAll("button");
+  btns.forEach((b) => b.disabled = true);
+  try {
+    const r = await api(`/api/reels/${code}/obsidian`, { method: "POST",
+      body: { title: $("note-title").value, body: $("note-body").value, hubs: selHubs, folder } });
+    $("note-msg").className = "msg ok";
+    $("note-msg").replaceChildren("Сохранено: " + r.path + " · ", el("a", { href: r.obsidian_url, textContent: "открыть в Obsidian" }));
+    loadHistory();
+  } catch (err) { $("note-msg").className = "msg err"; $("note-msg").textContent = err.message; }
+  finally { btns.forEach((b) => b.disabled = false); }
+}
+
+// ---------- 5. Todoist ----------
+function renderTodoist() {
+  const a = reel.analysis;
+  show("td-card", cfg.todoist && !!a);
+  if (!cfg.todoist || !a) return;
+  $("tasks").replaceChildren();
+  if (!a.tasks.length) $("tasks").append(el("p", { className: "muted", id: "no-tasks",
+    textContent: "Claude не нашёл конкретных действий. Можно добавить задачу вручную." }));
+  a.tasks.forEach((t) => addTaskRow(t, true));
+  const done = reel.exports.todoist;
+  $("td-msg").className = "msg" + (done ? " ok" : "");
+  $("td-msg").replaceChildren(...(done ? ["Уже создано: ", ...links(done)] : []));
+}
+function addTaskRow(t = {}, checked = true) {
+  $("no-tasks")?.remove();
+  const sel = el("select", {}, ...dests.map((d, i) => el("option", { value: i, textContent: d.label })));
+  const idx = dests.findIndex((d) => d.project_id === t.project_id && d.section_id === t.section_id);
+  sel.value = idx >= 0 ? idx : 0;
+  const row = el("div", { className: "task" },
+    el("input", { type: "checkbox", checked }),
+    el("div", { className: "fields" },
+      el("input", { value: t.content || "", placeholder: "Что сделать" }),
+      el("input", { value: t.description || "", placeholder: "Описание (ссылка на рилс добавится сама)" }),
+      el("div", { className: "meta" }, sel, el("input", { value: t.due_string || "", placeholder: "Срок, напр. завтра" }))));
+  $("tasks").append(row);
+}
+$("add-task").onclick = () => addTaskRow({}, true);
+function links(created) {
+  return created.flatMap((c, i) => [i ? ", " : "", el("a", { href: c.url, target: "_blank", textContent: c.content })]);
+}
+$("create-tasks").onclick = async () => {
+  const tasks = [...document.querySelectorAll(".task")].filter((r) => r.querySelector("input[type=checkbox]").checked)
+    .map((r) => {
+      const [content, description] = r.querySelectorAll(".fields > input");
+      const d = dests[r.querySelector("select").value] || {};
+      return { content: content.value.trim(), description: description.value.trim(),
+               project_id: d.project_id, section_id: d.section_id, due_string: r.querySelector(".meta input").value.trim() };
+    }).filter((t) => t.content);
+  if (!tasks.length) { $("td-msg").className = "msg err"; $("td-msg").textContent = "Нет отмеченных задач."; return; }
+  $("create-tasks").disabled = true;
+  try {
+    const r = await api(`/api/reels/${code}/todoist`, { method: "POST", body: { tasks } });
+    $("td-msg").className = "msg ok";
+    $("td-msg").replaceChildren("Создано: ", ...links(r.created));
+    loadHistory();
+  } catch (err) { $("td-msg").className = "msg err"; $("td-msg").textContent = err.message; }
+  finally { $("create-tasks").disabled = false; }
+};
+
+async function start() {
+  await init();
+  if (location.hash.length > 1) { code = location.hash.slice(1); openReel().catch(() => {}); }
+}
+start().catch(() => {});
+</script>
+</body>
+</html>
