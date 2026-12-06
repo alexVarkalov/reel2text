@@ -1,6 +1,6 @@
 # reel2text
 
-Instagram Reel → Markdown: the author's caption, the speech (transcript, Whisper + VAD) and the text shown on screen (Claude vision). One `<shortcode>.md` per reel.
+Instagram Reel → Markdown: the author's caption, the speech (transcript, Whisper + VAD) and the text shown on screen (Claude vision). Photo posts and carousels work too: the text is read from the images. One `<shortcode>.md` per post.
 
 There is a CLI for batches of links and a web UI. In the web UI Claude also writes a summary with a usefulness score, and the result can be saved as an Obsidian note, turned into Todoist tasks, or simply copied. The web UI can run on a home PC with a GPU and be used from phones on the same Wi-Fi by several people. The interface is available in English and Russian.
 
@@ -110,6 +110,8 @@ Before running, the CLI shows the tiers with a cost estimate for the whole batch
 
 The web UI adds the analysis on top: Haiku on `cheap`, Sonnet on `standard`, Opus on `best`, from $0.001 to ~$0.03 per reel.
 
+Photo posts are cheaper: no Whisper and no transcript fix, every slide goes to Claude once (~650 tokens at 768 px). A 10-slide carousel costs ~$0.001 on `cheap` and `standard` (both read images with Haiku), ~$0.03 on `best`. On `free` only the caption is saved.
+
 `--ocr`, `--llm-fix/--no-llm-fix`, `--ocr-model` and `--fix-model` override the tier. The actual cost is printed in the summary.
 
 ## Usage
@@ -128,6 +130,7 @@ uv run reel2text URL --tier free --ocr local             # offline, no Claude
 - The language is detected automatically; `--lang` sets it explicitly for both Whisper and OCR.
 - Reels that are already done (`<shortcode>.md` exists) are skipped. `--force` processes them again.
 - Access is anonymous first. If that fails and `--cookies-from-browser` is set, it retries with the browser's cookies and keeps using them for the rest of the batch.
+- Photo posts (a single photo or a carousel of up to 20 slides) are detected automatically: the images are downloaded in full resolution and read by Claude slide by slide; the `.md` gets a "Text on images" section instead of Transcript / On-screen text. A carousel that mixes photos and videos is processed as video, using its first video.
 - A reel without speech (VAD finds less than 2 s or less than 5% of the duration) gets a "No speech detected" mark in Transcript, and Whisper is not run on it.
 - On-screen text: a frame is taken every `--ocr-interval` seconds, duplicates are dropped, and the rest (at most 60) go to Claude in one request. Burned-in subtitles that repeat the speech are left out: the speech is already in Transcript.
 - `--llm-fix` sends the transcript to Claude together with the author's name, the caption and the on-screen text. The model returns only targeted fixes of recognition errors (names, brands, terms). The code applies them, so the rest of the text cannot change. The list of fixes is written under the transcript.
@@ -140,12 +143,13 @@ uv run reel2text URL --tier free --ocr local             # offline, no Claude
 link → yt-dlp (video) → ffmpeg (16 kHz audio) → Silero VAD → Whisper ─────────┐
                       └→ ffmpeg (1 frame/s) → drop duplicates → Claude vision ─┤
                                          Claude: fix names in the transcript ←─┘ → .md + .json
+photo post: yt-dlp (slide images) → Claude vision ──────────────────────────────→ .md + .json
 web: + Claude analysis → Obsidian / Todoist / copy
 ```
 
 | Module | What it does |
 |---|---|
-| `fetch.py` | shortcode from a link, download via yt-dlp (anonymous, then cookies) |
+| `fetch.py` | shortcode from a link, download of the video or the post's images via yt-dlp (anonymous, then cookies) |
 | `transcribe.py` | audio via ffmpeg, VAD, mlx-whisper / faster-whisper backends, Claude transcript fix |
 | `ocr.py` | frame sampling and dedup, on-screen text via Claude or EasyOCR |
 | `claude.py` | a single Claude call with a structured JSON answer and cost tracking |

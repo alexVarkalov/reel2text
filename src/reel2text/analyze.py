@@ -8,7 +8,7 @@ from .claude import ask_json
 from .pipeline import ReelResult
 
 _SYSTEM = (
-    "You turn the extracted text of an Instagram Reel into a note for a personal knowledge base "
+    "You turn the extracted text of an Instagram post (a Reel or a photo post) into a note for a personal knowledge base "
     "and, when the content warrants it, into concrete to-do items."
 )
 
@@ -64,9 +64,12 @@ def analyze(r: ReelResult, model: str, hubs: list[str], destinations: list[str] 
     parts = [f"<author>{r.author_name} (@{r.author})</author>"]
     if r.caption:
         parts.append(f"<caption>\n{r.caption}\n</caption>")
-    parts.append(
-        f"<transcript>\n{r.transcript}\n</transcript>" if r.has_speech else "<transcript>(no speech)</transcript>"
-    )
+    if r.n_images:
+        parts.append(f"<post_type>photo post, {r.n_images} image(s), no audio</post_type>")
+    else:
+        parts.append(
+            f"<transcript>\n{r.transcript}\n</transcript>" if r.has_speech else "<transcript>(no speech)</transcript>"
+        )
     if r.ocr_lines:
         parts.append("<on_screen_text>\n" + "\n".join(r.ocr_lines) + "\n</on_screen_text>")
     if hubs:

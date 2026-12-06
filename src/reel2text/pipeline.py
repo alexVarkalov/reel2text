@@ -84,15 +84,21 @@ class Settings:
 # ---------- cost estimate ----------
 
 
-def estimate_cost(tier: str, duration: float | None, interval: float = 1.0, analysis: bool = False) -> float:
-    """Upper-bound-ish USD estimate for one reel. Without a duration, assume a 60 s reel."""
+def estimate_cost(
+    tier: str, duration: float | None, interval: float = 1.0, analysis: bool = False, n_images: int = 0
+) -> float:
+    """Upper-bound-ish USD estimate for one reel (without a duration: a 60 s reel) or a photo post of n_images."""
     t = TIERS[tier]
-    frames = min(ocr.MAX_FRAMES, math.ceil((duration or 60) / interval) + 1)
     cost = 0.0
-    if t["ocr"] == "claude":
+    if n_images:  # photo post: no audio, every slide goes to Claude once
+        if t["ocr"] == "claude":
+            # measured ~650 tokens per 4:5 slide at 768 px and ~100 output tokens per text-heavy slide
+            cost += _price(t["ocr_model"], n_images * 650 + 1000, n_images * 150 + 300)
+    elif t["ocr"] == "claude":
+        frames = min(ocr.MAX_FRAMES, math.ceil((duration or 60) / interval) + 1)
         per_frame = 490 if "haiku" in t["ocr_model"] else 250  # measured tokens per frame at 768 / 512 px
         cost += _price(t["ocr_model"], frames * per_frame + 1000, 1500)
-    if t["llm_fix"]:
+    if t["llm_fix"] and not n_images:
         cost += _price(t["fix_model"], 1500, 800)
     if analysis and t["analysis_model"]:
         cost += _price(t["analysis_model"], 4000, 2500)
@@ -105,21 +111,17 @@ def _price(model: str, tokens_in: int, tokens_out: int) -> float:
 
 
 def probe(url: str, cookies_browser: str | None = None) -> dict[str, Any]:
-    """Metadata without downloading: author, duration, caption."""
-    opts: dict[str, Any] = {"quiet": True, "no_warnings": True, "noplaylist": True}
-    if cookies_browser:
-        opts["cookiesfrombrowser"] = (cookies_browser,)
+    """Metadata without downloading: author, duration, caption, and n_images (> 0 for a photo post)."""
+    opts = fetch._opts(cookies_browser, ignore_no_formats_error=True)
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
     except yt_dlp.utils.DownloadError as e:
-        if "No video formats found" in str(e):
-            raise RuntimeError("post has no video (photo or photo carousel)") from None
         raise RuntimeError(fetch._short(e)) from None
-    if info.get("_type") == "playlist":
-        entries = [e for e in info.get("entries") or [] if e]
-        info = {**(entries[0] if entries else {}), "description": info.get("description")}
-    return info
+    meta, entries = fetch.post_entries(info)
+    has_video = any(e.get("formats") for e in entries)  # a mixed carousel is processed as video
+    meta["n_images"] = 0 if has_video else min(len(entries), fetch.MAX_IMAGES)
+    return meta
 
 
 # ---------- processing ----------
@@ -146,6 +148,7 @@ class ReelResult:
     md_path: str
     analysis: dict[str, Any] | None = None
     exports: dict[str, Any] = field(default_factory=dict)  # obsidian path, todoist task ids
+    n_images: int = 0  # > 0: photo post (single photo or carousel), no audio
 
     def save(self, out: Path) -> None:
         (out / f"{self.code}.json").write_text(json.dumps(asdict(self), ensure_ascii=False, indent=1), "utf-8")
@@ -172,26 +175,41 @@ def process_reel(url: str, s: Settings, fetcher: fetch.Fetcher, on_step: Callabl
     with tempfile.TemporaryDirectory(prefix="reel2text-") as tmp:
         work = Path(tmp)
         on_step("downloading")
-        info, video = fetcher.download(url, work)
-
-        if _backend is None:
-            on_step("loading Whisper model")
-            _backend = transcribe.make_backend(s.backend, s.model, s.device)
-        on_step(f"transcribing ({_backend.name}: {_backend.model})")
-        audio = transcribe.load_audio(video)
-        if not info.get("duration") and audio is not None:
-            info["duration"] = audio.size / transcribe.SR
-        tr = transcribe.transcribe(_backend, audio, s.lang)
+        info, media = fetcher.download(url, work)
+        images = media if isinstance(media, list) else []
 
         ocr_lines = None
-        if s.ocr != "none":
-            frames = ocr.extract_frames(video, work / "frames", s.ocr_interval)
-            on_step(f"reading on-screen text ({s.ocr}, {len(frames)} distinct frames)")
-            if s.ocr == "claude":
-                ocr_lines = ocr.ocr_claude(frames, s.ocr_model, tr.text or None, edge=s.frame_edge)
-            else:
-                ocr_lang = s.lang or (tr.language if tr.has_speech else None)
-                ocr_lines = ocr.ocr_local(frames, ocr_lang, min_conf=s.ocr_min_conf)
+        if images:  # photo post: no audio, the slides go to OCR as they are
+            tr = transcribe.Transcript("", None, 0.0)
+            backend_name = "-"
+            if s.ocr != "none":
+                on_step(f"reading text on {len(images)} images ({s.ocr})")
+                slides = [(float(i), p) for i, p in enumerate(images)]
+                if s.ocr == "claude":
+                    ocr_lines = ocr.ocr_claude(slides, s.ocr_model, edge=ocr.IMAGE_EDGE, images=True)
+                else:
+                    ocr_lines = ocr.ocr_local(slides, s.lang, min_conf=s.ocr_min_conf)
+        else:
+            video = media
+            assert isinstance(video, Path)
+            if _backend is None:
+                on_step("loading Whisper model")
+                _backend = transcribe.make_backend(s.backend, s.model, s.device)
+            on_step(f"transcribing ({_backend.name}: {_backend.model})")
+            backend_name = f"{_backend.name} / {_backend.model}"
+            audio = transcribe.load_audio(video)
+            if not info.get("duration") and audio is not None:
+                info["duration"] = audio.size / transcribe.SR
+            tr = transcribe.transcribe(_backend, audio, s.lang)
+
+            if s.ocr != "none":
+                frames = ocr.extract_frames(video, work / "frames", s.ocr_interval)
+                on_step(f"reading on-screen text ({s.ocr}, {len(frames)} distinct frames)")
+                if s.ocr == "claude":
+                    ocr_lines = ocr.ocr_claude(frames, s.ocr_model, tr.text or None, edge=s.frame_edge)
+                else:
+                    ocr_lang = s.lang or (tr.language if tr.has_speech else None)
+                    ocr_lines = ocr.ocr_local(frames, ocr_lang, min_conf=s.ocr_min_conf)
 
         author = info.get("channel") or info.get("uploader_id") or info.get("uploader") or "unknown"
         author_name = info.get("uploader") or author
@@ -207,7 +225,6 @@ def process_reel(url: str, s: Settings, fetcher: fetch.Fetcher, on_step: Callabl
             )
 
         ocr_engine = {"claude": s.ocr_model, "local": "easyocr", "none": "-"}[s.ocr]
-        backend_name = f"{_backend.name} / {_backend.model}"
         md_path = s.out / f"{code}.md"
         md_path.write_text(
             render(
@@ -219,11 +236,15 @@ def process_reel(url: str, s: Settings, fetcher: fetch.Fetcher, on_step: Callabl
                 ocr_engine,
                 subtitles_omitted=s.ocr == "claude" and tr.has_speech,
                 fixes=fixes,
+                n_images=len(images),
             ),
             encoding="utf-8",
         )
         if s.keep_media:
-            shutil.copy2(video, s.out / f"{code}{video.suffix}")
+            for i, p in enumerate(images, 1):
+                shutil.copy2(p, s.out / f"{code}_{i:02d}{p.suffix}")
+            if not images:
+                shutil.copy2(media, s.out / f"{code}{media.suffix}")
 
     d = info.get("upload_date") or ""
     result = ReelResult(
@@ -244,6 +265,7 @@ def process_reel(url: str, s: Settings, fetcher: fetch.Fetcher, on_step: Callabl
         backend=backend_name,
         cost_usd=round(claude.spent_usd - spent_before, 4),
         md_path=str(md_path),
+        n_images=len(images),
     )
     result.save(s.out)
     return result
