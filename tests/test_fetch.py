@@ -69,3 +69,22 @@ def test_author_per_platform():
     assert fetch.author(ig) == ("jane.doe", "Jane Doe")
     assert fetch.author(tt) == ("patrox", "patroX")
     assert fetch.platform("https://www.tiktok.com/@a/video/1") == "TikTok"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.youtube.com/shorts/BGQWPY4IigY",
+        "https://youtube.com/shorts/BGQWPY4IigY?si=abcDEF123",
+        "https://m.youtube.com/shorts/BGQWPY4IigY",
+    ],
+)
+def test_youtube_shorts_id(url):
+    assert shortcode(url) == "yt_BGQWPY4IigY"
+
+
+def test_youtube_author():
+    yt = {"extractor_key": "Youtube", "uploader_id": "@AllieSchnackyArmstrong", "channel": "Allie Schnacky"}
+    assert fetch.author(yt) == ("AllieSchnackyArmstrong", "Allie Schnacky")
+    assert fetch.platform("https://www.youtube.com/shorts/BGQWPY4IigY") == "YouTube"
+    assert fetch.resolve("https://youtube.com/shorts/BGQWPY4IigY?si=x") == "https://www.youtube.com/shorts/BGQWPY4IigY"

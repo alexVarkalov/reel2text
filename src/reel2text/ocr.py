@@ -59,7 +59,7 @@ def extract_frames(video: Path, outdir: Path, interval: float) -> list[tuple[flo
 # ---------- Claude vision ----------
 
 _SYSTEM = (
-    "You transcribe the text that appears on screen in a short vertical video (an Instagram Reel or a TikTok). "
+    "You transcribe the text that appears on screen in a short vertical video (an Instagram Reel, a TikTok or a YouTube Short). "
     "You receive frames sampled in chronological order."
 )
 _INSTRUCTIONS = """List every distinct piece of text shown in the video, verbatim.
