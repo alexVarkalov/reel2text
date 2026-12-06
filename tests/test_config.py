@@ -27,7 +27,9 @@ def test_password_hash_roundtrip():
 def test_set_password_adds_and_replaces(cfg_path):
     assert config.set_password("alex", "first-pw") is False
     assert config.set_password("wife", "her-pw") is False
-    cfg_path.write_text(cfg_path.read_text(encoding="utf-8") + '\n[users.alex.todoist]\ntoken = "t-alex"\n')
+    cfg_path.write_text(
+        cfg_path.read_text(encoding="utf-8") + '\n[users.alex.todoist]\ntoken = "t-alex"\n', encoding="utf-8"
+    )
     assert config.set_password("alex", "second-pw") is True
 
     c = config.load()

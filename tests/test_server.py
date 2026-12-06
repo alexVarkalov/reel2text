@@ -20,7 +20,8 @@ def env(cfg_path, tmp_path):
     config.set_password("wife", "wife-pw")
     cfg_path.write_text(
         cfg_path.read_text(encoding="utf-8")
-        + f'\n[users.alex.obsidian]\nvault = \'{vault}\'\nfolders = ["Inbox", "Z-Core"]\n'
+        + f'\n[users.alex.obsidian]\nvault = \'{vault}\'\nfolders = ["Inbox", "Z-Core"]\n',
+        encoding="utf-8",
     )
     make_reel().save(out)
     return {"out": out, "vault": vault}
