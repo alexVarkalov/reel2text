@@ -461,7 +461,7 @@ def serve(argv: list[str]) -> None:
         "--cookies-from-browser",
         metavar="BROWSER",
         default=None,
-        help="use this browser's Instagram/TikTok cookies when anonymous access fails",
+        help="use this browser's Instagram/TikTok/YouTube cookies when anonymous access fails",
     )
     args = p.parse_args(argv)
     _fetcher.cookies_browser = args.cookies_from_browser

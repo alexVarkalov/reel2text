@@ -184,7 +184,7 @@ const I18N = {
     "logout": "Sign out",
     "login.title": "Sign in", "login.name": "Name", "login.password": "Password", "login.submit": "Sign in",
     "login.wrong": "Wrong name or password", "login.needed": "please sign in",
-    "url.placeholder": "Instagram or TikTok link", "url.go": "Estimate", "url.checking": "Checking…",
+    "url.placeholder": "Instagram, TikTok or YouTube Shorts link", "url.go": "Estimate", "url.checking": "Checking…",
     "est.title": "1 · Cost", "est.open": "Open result", "est.start": "Start", "est.restart": "Process again",
     "est.seconds": "{0} s", "est.unknown": "duration unknown, estimate for ~60 s",
     "est.images": "photo post · {0} images", "est.freeImages": "caption only: images are not read",
@@ -214,7 +214,7 @@ const I18N = {
     "logout": "Выйти",
     "login.title": "Вход", "login.name": "Имя", "login.password": "Пароль", "login.submit": "Войти",
     "login.wrong": "Неверное имя или пароль", "login.needed": "нужно войти",
-    "url.placeholder": "Ссылка на Instagram или TikTok", "url.go": "Оценить", "url.checking": "Проверяю…",
+    "url.placeholder": "Ссылка на Instagram, TikTok или YouTube Shorts", "url.go": "Оценить", "url.checking": "Проверяю…",
     "est.title": "1 · Цена", "est.open": "Открыть готовый", "est.start": "Запустить", "est.restart": "Обработать заново",
     "est.seconds": "{0} с", "est.unknown": "длительность неизвестна, оценка для ~60 с",
     "est.images": "фото-пост · изображений: {0}", "est.freeImages": "только подпись: картинки не читаются",
@@ -259,7 +259,7 @@ const SERVER_RU = [
   ["analyzing (summary, score, where to file it)", "анализирую (конспект, оценка, куда сохранить)"],
   ["post has no video (photo or photo carousel)", "в посте нет видео (фото или карусель)"],
   ["reel not processed yet", "рилс ещё не обработан"],
-  ["not an Instagram or TikTok post URL", "это не ссылка на пост Instagram или TikTok"],
+  ["not an Instagram, TikTok or YouTube Shorts URL", "это не ссылка на Instagram, TikTok или YouTube Shorts"],
   ["TikTok photo posts are not supported", "фото-посты TikTok не поддерживаются"],
   ["could not open the TikTok short link", "не удалось открыть короткую ссылку TikTok"],
   ["already exists in", "уже есть в"],
@@ -466,7 +466,7 @@ function renderResult() {
   $("res-meta").replaceChildren(
     reel.n_images ? t("result.metaImages", reel.author, reel.upload_date, reel.n_images, usd(reel.cost_usd))
       : t("result.meta", reel.author, reel.upload_date, Math.round(reel.duration), usd(reel.cost_usd)),
-    el("a", { href: reel.url, target: "_blank", textContent: reel.url.includes("tiktok.com") ? "TikTok" : "Instagram" }));
+    el("a", { href: reel.url, target: "_blank", textContent: reel.url.includes("tiktok.com") ? "TikTok" : reel.url.includes("youtube.com") ? "YouTube" : "Instagram" }));
 }
 $("analyze-btn").onclick = async () => {
   $("analyze-btn").disabled = true; $("analyze-btn").textContent = t("result.analyzing");

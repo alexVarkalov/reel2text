@@ -1,6 +1,6 @@
 # reel2text
 
-Instagram Reel or TikTok → Markdown: the author's caption, the speech (transcript, Whisper + VAD) and the text shown on screen (Claude vision). Instagram photo posts and carousels work too: the text is read from the images. One `<shortcode>.md` per post (for TikTok, `<video id>.md`).
+Instagram Reel, TikTok or YouTube Short → Markdown: the author's caption, the speech (transcript, Whisper + VAD) and the text shown on screen (Claude vision). Instagram photo posts and carousels work too: the text is read from the images. One `<shortcode>.md` per post (for TikTok, `<video id>.md`; for YouTube Shorts, `yt_<video id>.md`).
 
 There is a CLI for batches of links and a web UI. In the web UI Claude also writes a summary with a usefulness score, and the result can be saved as an Obsidian note, turned into Todoist tasks, or simply copied. The web UI can run on a home PC with a GPU and be used from phones on the same Wi-Fi by several people. The interface is available in English and Russian.
 
@@ -119,6 +119,7 @@ Photo posts are cheaper: no Whisper and no transcript fix, every slide goes to C
 ```bash
 uv run reel2text https://www.instagram.com/reel/XXXX/
 uv run reel2text https://vm.tiktok.com/XXXX/              # TikTok: full or short link
+uv run reel2text https://youtube.com/shorts/XXXX          # YouTube Shorts
 uv run reel2text -f links.txt -o notes/ --lang ru        # file with links, one per line
 uv run reel2text -f links.txt --cookies-from-browser chrome --sleep 8
 uv run reel2text URL --backend faster --model medium --device cpu
@@ -132,6 +133,7 @@ uv run reel2text URL --tier free --ocr local             # offline, no Claude
 - Reels that are already done (`<shortcode>.md` exists) are skipped. `--force` processes them again.
 - Access is anonymous first. If that fails and `--cookies-from-browser` is set, it retries with the browser's cookies and keeps using them for the rest of the batch.
 - TikTok videos are handled like reels. Short links (`vm.tiktok.com/…`, `tiktok.com/t/…`) are expanded to the full link first. TikTok photo slideshows are not supported (yt-dlp can't download them).
+- YouTube Shorts (`youtube.com/shorts/…` links) are handled like reels too. Regular YouTube videos are not accepted: they can be hours long.
 - Instagram photo posts (a single photo or a carousel of up to 20 slides) are detected automatically: the images are downloaded in full resolution and read by Claude slide by slide; the `.md` gets a "Text on images" section instead of Transcript / On-screen text. A carousel that mixes photos and videos is processed as video, using its first video.
 - A reel without speech (VAD finds less than 2 s or less than 5% of the duration) gets a "No speech detected" mark in Transcript, and Whisper is not run on it.
 - On-screen text: a frame is taken every `--ocr-interval` seconds, duplicates are dropped, and the rest (at most 60) go to Claude in one request. Burned-in subtitles that repeat the speech are left out: the speech is already in Transcript.
@@ -151,7 +153,7 @@ web: + Claude analysis → Obsidian / Todoist / copy
 
 | Module | What it does |
 |---|---|
-| `fetch.py` | post id from an Instagram or TikTok link (short TikTok links expanded), author, download of the video or the post's images via yt-dlp (anonymous, then cookies) |
+| `fetch.py` | post id from an Instagram, TikTok or YouTube Shorts link (short TikTok links expanded), author, download of the video or the post's images via yt-dlp (anonymous, then cookies) |
 | `transcribe.py` | audio via ffmpeg, VAD, mlx-whisper / faster-whisper backends, Claude transcript fix |
 | `ocr.py` | frame sampling and dedup, on-screen text via Claude or EasyOCR |
 | `claude.py` | a single Claude call with a structured JSON answer and cost tracking |
@@ -176,4 +178,4 @@ CI (`.github/workflows/ci.yml`) runs on every push to `main` and on every PR: `u
 
 `prototype/reel2text.py` is the original single-file prototype: caption and transcript only.
 
-This is a tool for personal use: only download content you have access to, and follow Instagram's and TikTok's terms.
+This is a tool for personal use: only download content you have access to, and follow the terms of Instagram, TikTok and YouTube.

@@ -16,7 +16,7 @@ from .pipeline import DEFAULT_TIER, TIERS, Settings, estimate_cost, process_reel
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog="reel2text",
-        description="Instagram Reels and TikToks -> Markdown: caption, speech transcript, on-screen text. "
+        description="Instagram Reels, TikToks and YouTube Shorts -> Markdown: caption, speech transcript, on-screen text. "
         "Run `reel2text serve` for the web UI.",
     )
     p.add_argument("urls", nargs="*", help="reel/post URLs")

@@ -121,7 +121,8 @@ def probe(url: str, cookies_browser: str | None = None) -> dict[str, Any]:
         raise RuntimeError(fetch._short(e)) from None
     meta, entries = fetch.post_entries(info)
     has_video = any(e.get("formats") for e in entries)  # a mixed carousel is processed as video
-    meta["n_images"] = 0 if has_video else min(len(entries), fetch.MAX_IMAGES)
+    photo_post = not has_video and fetch.platform(url) == "Instagram"  # only Instagram has photo posts here
+    meta["n_images"] = min(len(entries), fetch.MAX_IMAGES) if photo_post else 0
     return meta
 
 
