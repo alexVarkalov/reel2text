@@ -1,10 +1,10 @@
 # reel2text
 
-Instagram Reel → Markdown: подпись автора (Caption), речь (Transcript, Whisper + VAD) и надписи на видео (On-screen text, Claude vision). Один `<shortcode>.md` на рилс.
+Instagram Reel → Markdown: the author's caption, the speech (transcript, Whisper + VAD) and the text shown on screen (Claude vision). One `<shortcode>.md` per reel.
 
-Есть CLI для пачки ссылок и веб-интерфейс. В веб-интерфейсе Claude дополнительно делает конспект с оценкой полезности, после чего результат можно сохранить заметкой в Obsidian, превратить в задачи Todoist или просто скопировать. Веб-интерфейс можно поднять на домашнем компе с видеокартой и пользоваться им с телефона вдвоём.
+There is a CLI for batches of links and a web UI. In the web UI Claude also writes a summary with a usefulness score, and the result can be saved as an Obsidian note, turned into Todoist tasks, or simply copied. The web UI can run on a home PC with a GPU and be used from phones on the same Wi-Fi by several people. The interface is available in English and Russian.
 
-Пример результата:
+Example output:
 ```markdown
 # @author — CyiEi2VM0Ov
 
@@ -23,57 +23,58 @@ _Corrected by Claude:_ “Clod” → “Claude”
 - …
 ```
 
-## Установка
+## Installation
 
-Нужны [uv](https://docs.astral.sh/uv/) и ffmpeg.
+You need [uv](https://docs.astral.sh/uv/) and ffmpeg.
 
-**Mac (Apple Silicon)**: транскрипция через mlx-whisper.
+**Mac (Apple Silicon)**: transcription with mlx-whisper.
 ```bash
 brew install ffmpeg uv
 cd reel2text && uv sync --extra mac
 ```
 
-**Linux + NVIDIA**: транскрипция через faster-whisper на CUDA.
+**Linux + NVIDIA**: transcription with faster-whisper on CUDA.
 ```bash
 sudo apt install ffmpeg
 cd reel2text && uv sync --extra cuda
-# если CUDA 12 / cuDNN 9 не стоят системно, подхватите библиотеки из venv:
+# if CUDA 12 / cuDNN 9 aren't installed system-wide, use the libraries from the venv:
 export LD_LIBRARY_PATH=$(uv run python -c 'import os,nvidia.cublas.lib as a,nvidia.cudnn.lib as b;print(os.path.dirname(a.__file__)+":"+os.path.dirname(b.__file__))')
 ```
-Без GPU тоже работает: `uv sync`, faster-whisper на CPU с моделью `small`.
+It also works without a GPU: `uv sync`, faster-whisper on the CPU with the `small` model.
 
-**Windows + NVIDIA**: см. раздел «Домашний сервер» ниже.
+**Windows + NVIDIA**: see [Home server](#home-server-windows-access-over-wi-fi) below.
 
-**Доступ к Claude** (для текста с экрана): `brew install anthropics/tap/ant && ant auth login` на Mac или `export ANTHROPIC_API_KEY=...` на сервере. Без доступа используйте `--ocr local` (EasyOCR, ставится через `--extra local-ocr`, заметно хуже на кириллице) или `--ocr none`.
+**Claude access** (for on-screen text and analysis): `brew install anthropics/tap/ant && ant auth login` on a Mac, or `export ANTHROPIC_API_KEY=...` on a server. Without it, use `--ocr local` (EasyOCR, installed with `--extra local-ocr`, noticeably worse on Cyrillic) or `--ocr none`.
 
-Модели скачиваются при первом запуске: Whisper с Hugging Face, EasyOCR в `~/.EasyOCR`.
+Models are downloaded on first run: Whisper from Hugging Face, EasyOCR into `~/.EasyOCR`.
 
-## Веб-интерфейс
+## Web UI
 
 ```bash
-uv run reel2text serve          # откроет http://127.0.0.1:8765
+uv run reel2text serve          # opens http://127.0.0.1:8765
 ```
-Вставляете ссылку, выбираете уровень цены (оценка считается для конкретного рилса), смотрите ход обработки, затем текст и анализ: краткое содержание, оценку 1–5 и подходящие хабы. Дальше по кнопкам можно:
-- **Obsidian:** сохранить заметку в формате шаблона Video кнопкой «Сохранить в Inbox» или «Сохранить в Z-Core» (список папок задаётся в `folders` в конфиге). Заголовок, текст и хабы правятся перед сохранением, исходные тексты добавляются свёрнутыми блоками, существующие заметки не перезаписываются.
-- **Todoist:** создать задачи. Claude предлагает текст и проект или раздел из ваших существующих, всё можно поправить. Ссылка на рилс и метка `reel2text` добавляются сами.
+Paste a link, pick a cost tier (the estimate is computed for that reel), watch the progress, then read the text and the analysis: a summary, a 1–5 score and matching hub notes. Then, with one click:
+- **Obsidian:** save a note in the vault's Video template format with "Save to Inbox" or "Save to Z-Core" (one button per folder in `folders` in the config). Title, body and hubs can be edited first, the source texts are added as collapsed callouts, existing notes are never overwritten.
+- **Todoist:** create tasks. Claude suggests the wording and one of your existing projects or sections, all of which you can change. A link to the reel and the `reel2text` label are added automatically.
+- **Copy or download:** "Copy summary" (title, gist, points, score, suggested to-dos, link), "Copy everything" (plus transcript, on-screen text and caption) and "Download .md". This is for people without Obsidian or Todoist.
 
-Настройки лежат в `~/.config/reel2text/config.toml` и создаются при первом запуске: путь к хранилищу, папки для заметок, токен Todoist (Настройки → Интеграции → Разработчик, либо переменная `TODOIST_API_TOKEN`). Изменения подхватываются без перезапуска. Обработанные рилсы (`.md` + `.json`) хранятся в `~/.local/share/reel2text/reels`. Без пользователей в конфиге сервер работает без входа и слушает только `127.0.0.1`.
+The language switch (EN / RU) is in the header; by default the page follows the browser language. Notes, summaries and tasks are always written in the reel's own language.
 
-Под результатом всегда есть кнопки **«Скопировать конспект»** (заголовок, суть, пункты, оценка, предложенные задачи, ссылка), **«Скопировать всё»** (плюс транскрипт, текст с экрана и подпись) и **«Скачать .md»**. Это формат для тех, у кого нет Obsidian и Todoist.
+Settings live in `~/.config/reel2text/config.toml`, created on first run: vault path, note folders, Todoist token (Settings → Integrations → Developer, or the `TODOIST_API_TOKEN` variable). Changes apply without a restart. Processed reels (`.md` + `.json`) are stored in `~/.local/share/reel2text/reels`. Without users in the config, the server needs no sign-in and listens on `127.0.0.1` only.
 
-## Домашний сервер (Windows, доступ по Wi-Fi)
+## Home server (Windows, access over Wi-Fi)
 
-Сайт крутится на компе с NVIDIA, а открывается с любого телефона или ноутбука в той же сети. Вход по имени и паролю. У каждого пользователя свои Obsidian, Todoist, анализ и история. Распознанный текст общий: рилс, который уже обработал один, второй откроет бесплатно.
+The site runs on a PC with an NVIDIA GPU and is opened from any phone or laptop on the same network. Users sign in with a name and password. Each user has their own Obsidian, Todoist, analysis and history. Extracted text is shared: a reel one person has already processed opens for free for the other.
 
-1. В PowerShell: `winget install astral-sh.uv Gyan.FFmpeg`, затем переоткройте окно.
-2. Скопируйте папку `reel2text` на комп и выполните в ней:
+1. In PowerShell: `winget install astral-sh.uv Gyan.FFmpeg`, then reopen the window.
+2. Copy the `reel2text` folder to the PC and run in it:
    ```powershell
-   uv sync --extra cuda             # библиотеки CUDA ставятся в venv, отдельно CUDA ставить не нужно
-   uv run reel2text adduser alex    # спросит пароль; повторите для второго пользователя
+   uv sync --extra cuda             # CUDA libraries go into the venv, no separate CUDA install needed
+   uv run reel2text adduser alex    # asks for a password; repeat for every user
    ```
-   Команда `adduser` для существующего имени меняет пароль, и все его сессии закрываются.
-3. Доступ к Claude: `setx ANTHROPIC_API_KEY "sk-ant-..."` (ключ из console.anthropic.com), затем переоткройте окно.
-4. В `%USERPROFILE%\.config\reel2text\config.toml` допишите интеграции нужным пользователям. Пути пишите в одинарных кавычках:
+   `adduser` for an existing name changes the password and signs that user out everywhere.
+3. Claude access: `setx ANTHROPIC_API_KEY "sk-ant-..."` (a key from console.anthropic.com), then reopen the window.
+4. Add integrations for the users who need them in `%USERPROFILE%\.config\reel2text\config.toml`. Put paths in single quotes:
    ```toml
    [users.alex.obsidian]
    vault = 'C:\Users\alex\Documents\my_obsidian'
@@ -81,94 +82,92 @@ uv run reel2text serve          # откроет http://127.0.0.1:8765
    [users.alex.todoist]
    token = "..."
    ```
-   Пользователь без этих разделов получает только «Скопировать» и «Скачать .md».
-5. Запустите `uv run reel2text serve --lan`. Сервер напечатает адрес для других устройств, вида `http://192.168.1.50:8765`. Когда Windows спросит про брандмауэр, разрешите доступ в **частных** сетях. Wi-Fi в Windows должен быть помечен как частная сеть.
+   A user without these sections gets only "Copy" and "Download .md".
+5. Run `uv run reel2text serve --lan`. The server prints the address for other devices, like `http://192.168.1.50:8765`. When Windows asks about the firewall, allow access on **private** networks; the Wi-Fi network must be marked as private in Windows.
 
-**Obsidian.** Хранилище на компе синхронизирует Obsidian Sync. Синхронизация идёт только пока Obsidian открыт, поэтому держите его запущенным, например в автозагрузке.
+**Obsidian.** Sync the vault on the PC with Obsidian Sync (or any other sync). Obsidian Sync only runs while Obsidian is open, so keep it running, e.g. via autostart.
 
-**Автозапуск.** Положите в папку `shell:startup` (Win+R) файл `reel2text.bat`:
+**Autostart.** Put a `reel2text.bat` file into the `shell:startup` folder (Win+R):
 ```bat
 @echo off
-cd /d C:\путь\к\reel2text
+cd /d C:\path\to\reel2text
 uv run reel2text serve --lan --no-browser
 ```
-Чтобы адрес не менялся, закрепите IP компа в настройках роутера (DHCP-резервация).
+To keep the address stable, reserve the PC's IP in your router (DHCP reservation).
 
-Сайт работает по http, без https. В домашней сети это допустимо, но в публичную или гостевую сеть его не открывайте. Если для рилсов понадобятся cookies, на Windows берите `--cookies-from-browser firefox`: cookies Chrome под Windows не читаются.
+The site uses plain http, not https. That is acceptable on a home network, but don't expose it on public or guest networks. If reels need cookies, use `--cookies-from-browser firefox` on Windows: Chrome cookies can't be read there.
 
-## Цена
+## Cost
 
-Перед запуском утилита покажет уровни с оценкой стоимости на весь батч (без уже обработанных рилсов) и спросит, какой взять. Без вопроса: `--tier <уровень>`. Если запуск не из терминала, берётся `standard`.
+Before running, the CLI shows the tiers with a cost estimate for the whole batch (excluding already processed reels) and asks which one to use. To skip the question: `--tier <tier>`. When not run from a terminal, `standard` is used.
 
-| `--tier` | Что делает | ~$ за рилс |
+| `--tier` | What it does | ~$ per reel |
 |---|---|---|
-| `free` | подпись и транскрипт, без Claude | 0 |
-| `cheap` | + текст с экрана (Claude Haiku) | 0.002–0.005 |
-| `standard` (по умолчанию) | + Claude Opus правит имена и термины в транскрипте | 0.008–0.025 |
-| `best` | текст с экрана через Claude Sonnet, стабильнее на мелких надписях | 0.03–0.065 |
+| `free` | caption and transcript, no Claude | 0 |
+| `cheap` | + on-screen text (Claude Haiku) | 0.002–0.005 |
+| `standard` (default) | + Claude Opus fixes names and terms in the transcript | 0.008–0.025 |
+| `best` | on-screen text via Claude Sonnet, more reliable on small text | 0.03–0.065 |
 
-В веб-интерфейсе к этому добавляется анализ: Haiku на `cheap`, Sonnet на `standard`, Opus на `best`, от $0.001 до ~$0.03 за рилс.
+The web UI adds the analysis on top: Haiku on `cheap`, Sonnet on `standard`, Opus on `best`, from $0.001 to ~$0.03 per reel.
 
-Опции `--ocr`, `--llm-fix/--no-llm-fix`, `--ocr-model`, `--fix-model` перекрывают уровень. Фактическая стоимость печатается в сводке.
+`--ocr`, `--llm-fix/--no-llm-fix`, `--ocr-model` and `--fix-model` override the tier. The actual cost is printed in the summary.
 
-## Использование
+## Usage
 
 ```bash
 uv run reel2text https://www.instagram.com/reel/XXXX/
-uv run reel2text -f links.txt -o notes/ --lang ru        # файл со ссылками, по одной на строку
+uv run reel2text -f links.txt -o notes/ --lang ru        # file with links, one per line
 uv run reel2text -f links.txt --cookies-from-browser chrome --sleep 8
 uv run reel2text URL --backend faster --model medium --device cpu
 uv run reel2text URL --ocr-interval 0.5 --keep-media --force
-uv run reel2text -f links.txt --tier cheap               # без интерактивного вопроса
-uv run reel2text URL --tier free --ocr local             # офлайн, без Claude
+uv run reel2text -f links.txt --tier cheap               # no interactive question
+uv run reel2text URL --tier free --ocr local             # offline, no Claude
 ```
 
-- Бэкенд выбирается сам: `mlx` на Apple Silicon с extra `[mac]`, иначе `faster`. Переопределяется через `--backend`.
-- Язык определяется автоматически, `--lang` задаёт его явно и для Whisper, и для OCR.
-- Готовые рилсы (есть `<shortcode>.md`) пропускаются. `--force` обрабатывает их заново.
-- Сначала доступ анонимный. Если не вышло и задан `--cookies-from-browser`, повтор идёт с cookies браузера и дальше по батчу они используются сразу.
-- Рилс без речи (по VAD речи меньше 2 с или меньше 5% длительности) получает в Transcript пометку «No speech detected», Whisper на нём не запускается.
-- Текст с экрана: кадры берутся раз в `--ocr-interval` секунд, одинаковые отбрасываются, остальные (не больше 60) уходят в Claude одним запросом. Вшитые субтитры, которые повторяют речь, пропускаются: речь уже есть в Transcript.
-- `--llm-fix` отдаёт транскрипт в Claude вместе с именем автора, подписью и текстом с экрана. Модель возвращает только точечные правки ошибок распознавания (имена, бренды, термины). Применяет их код, поэтому остальной текст измениться не может. Список правок пишется под транскриптом.
-- Ошибка на одном рилсе не останавливает батч. В конце печатается сводка OK / SKIP / FAIL, код выхода 1, если был хоть один FAIL.
-- `--ocr none` отключает текст с экрана. `--ocr-min-conf` задаёт порог уверенности для `--ocr local`.
+- The backend is picked automatically: `mlx` on Apple Silicon with the `[mac]` extra, otherwise `faster`. Override with `--backend`.
+- The language is detected automatically; `--lang` sets it explicitly for both Whisper and OCR.
+- Reels that are already done (`<shortcode>.md` exists) are skipped. `--force` processes them again.
+- Access is anonymous first. If that fails and `--cookies-from-browser` is set, it retries with the browser's cookies and keeps using them for the rest of the batch.
+- A reel without speech (VAD finds less than 2 s or less than 5% of the duration) gets a "No speech detected" mark in Transcript, and Whisper is not run on it.
+- On-screen text: a frame is taken every `--ocr-interval` seconds, duplicates are dropped, and the rest (at most 60) go to Claude in one request. Burned-in subtitles that repeat the speech are left out: the speech is already in Transcript.
+- `--llm-fix` sends the transcript to Claude together with the author's name, the caption and the on-screen text. The model returns only targeted fixes of recognition errors (names, brands, terms). The code applies them, so the rest of the text cannot change. The list of fixes is written under the transcript.
+- An error on one reel doesn't stop the batch. A summary of OK / SKIP / FAIL is printed at the end; the exit code is 1 if anything failed.
+- `--ocr none` turns off on-screen text. `--ocr-min-conf` sets the confidence threshold for `--ocr local`.
 
-## Как устроено
+## How it works
 
 ```
-ссылка → yt-dlp (видео) → ffmpeg (аудио 16 кГц) → Silero VAD → Whisper ─┐
-                        └→ ffmpeg (кадр в секунду) → отсев дублей → Claude vision ─┤
-                                                     Claude: правка имён в транскрипте ←┘ → .md + .json
-веб: + Claude-анализ → Obsidian / Todoist / копирование
+link → yt-dlp (video) → ffmpeg (16 kHz audio) → Silero VAD → Whisper ─────────┐
+                      └→ ffmpeg (1 frame/s) → drop duplicates → Claude vision ─┤
+                                         Claude: fix names in the transcript ←─┘ → .md + .json
+web: + Claude analysis → Obsidian / Todoist / copy
 ```
 
-| Модуль | Что делает |
+| Module | What it does |
 |---|---|
-| `fetch.py` | shortcode из ссылки, скачивание через yt-dlp (анонимно, потом cookies) |
-| `transcribe.py` | аудио через ffmpeg, VAD, бэкенды mlx-whisper / faster-whisper, правка транскрипта Claude |
-| `ocr.py` | выборка и дедупликация кадров, текст с экрана через Claude или EasyOCR |
-| `claude.py` | один вызов Claude со структурированным JSON-ответом и учётом стоимости |
-| `pipeline.py` | уровни цены, оценка стоимости, обработка одного рилса целиком |
-| `render.py` | Markdown-файл рилса |
-| `cli.py` | командная строка, выбор уровня, `serve`, `adduser` |
-| `server.py`, `web/index.html` | веб-интерфейс (FastAPI + чистый JS), вход, данные пользователей |
-| `analyze.py` | конспект, оценка, хабы, задачи |
-| `obsidian.py`, `todoist.py`, `export.py` | заметка по шаблону, задачи, текст для копирования и .md |
-| `config.py` | `config.toml`, пользователи, пароли |
+| `fetch.py` | shortcode from a link, download via yt-dlp (anonymous, then cookies) |
+| `transcribe.py` | audio via ffmpeg, VAD, mlx-whisper / faster-whisper backends, Claude transcript fix |
+| `ocr.py` | frame sampling and dedup, on-screen text via Claude or EasyOCR |
+| `claude.py` | a single Claude call with a structured JSON answer and cost tracking |
+| `pipeline.py` | cost tiers, cost estimate, processing one reel end to end |
+| `render.py` | the reel's Markdown file |
+| `cli.py` | command line, tier prompt, `serve`, `adduser` |
+| `server.py`, `web/index.html` | web UI (FastAPI + plain JS, EN/RU), sign-in, per-user data |
+| `analyze.py` | summary, score, hubs, tasks |
+| `obsidian.py`, `todoist.py`, `export.py` | template note, tasks, copyable text and .md |
+| `config.py` | `config.toml`, users, passwords |
 
-## Разработка
-
-```bash
-uv sync --extra mac      # или без extra на Linux
-uv run pytest            # ~40 тестов, без сети, Claude и моделей Whisper
-```
-Тесты подменяют все внешние вызовы. Тест кадров использует ffmpeg и пропускается, если его нет.
+## Development
 
 ```bash
-uv run ruff check . && uv run ruff format .   # линтер и форматирование
+uv sync --extra mac      # or without the extra on Linux
+uv run pytest            # ~40 tests, no network, Claude or Whisper models
+uv run ruff check . && uv run ruff format .
 ```
-CI (`.github/workflows/ci.yml`) на каждый push в `main` и на каждый PR проверяет: `uv.lock` синхронен с `pyproject.toml`, ruff, синтаксис JS страницы, тесты на Linux (Python 3.11–3.13), Windows и macOS. Dependabot раз в неделю предлагает обновления зависимостей; yt-dlp приходит отдельным PR, потому что его обновления чинят скачивание после изменений в Instagram.
+Tests replace all external calls. The frame test uses ffmpeg and is skipped if it's missing.
 
-`prototype/reel2text.py` — исходный однофайловый прототип: только подпись и транскрипт.
+CI (`.github/workflows/ci.yml`) runs on every push to `main` and on every PR: `uv.lock` in sync with `pyproject.toml`, ruff, JS syntax of the page, tests on Linux (Python 3.11–3.13), Windows and macOS. Dependabot proposes dependency updates weekly; yt-dlp gets its own PR, since its releases fix downloads after Instagram changes.
 
-Инструмент для личного использования: скачивайте только то, что вам доступно, и соблюдайте правила Instagram.
+`prototype/reel2text.py` is the original single-file prototype: caption and transcript only.
+
+This is a tool for personal use: only download content you have access to, and follow Instagram's terms.
