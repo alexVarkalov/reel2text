@@ -1,4 +1,5 @@
 """Download a reel with yt-dlp: anonymous first, browser cookies as fallback."""
+
 from __future__ import annotations
 
 import re
@@ -34,9 +35,7 @@ class Fetcher:
                 if "No video formats found" in str(e):  # photo / photo carousel: cookies won't help
                     raise RuntimeError("post has no video (photo or photo carousel)") from None
                 if not self.cookies_browser:
-                    raise RuntimeError(
-                        f"{_short(e)} (anonymous access failed; try --cookies-from-browser)"
-                    ) from None
+                    raise RuntimeError(f"{_short(e)} (anonymous access failed; try --cookies-from-browser)") from None
                 print(f"  anonymous access failed, retrying with {self.cookies_browser} cookies")
                 self.use_cookies = True
         try:

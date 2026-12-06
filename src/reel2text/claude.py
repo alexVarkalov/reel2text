@@ -1,4 +1,5 @@
 """Thin wrapper over the Anthropic SDK: one JSON-schema request, refusal handling, cost tracking."""
+
 from __future__ import annotations
 
 import json

@@ -45,10 +45,10 @@ def test_build_note_follows_template():
 def test_save_note_sanitizes_and_never_overwrites(tmp_path):
     p = obsidian.save_note(tmp_path, "Inbox", 'Q&A: 1:1 "tips" / [x]?', "content")
     assert p == tmp_path / "Inbox" / "Q&A - 1 -1 tips  x.md"
-    assert p.read_text() == "content"
+    assert p.read_text(encoding="utf-8") == "content"
     with pytest.raises(FileExistsError):
         obsidian.save_note(tmp_path, "Inbox", 'Q&A: 1:1 "tips" / [x]?', "other")
-    assert p.read_text() == "content"
+    assert p.read_text(encoding="utf-8") == "content"
 
 
 def test_save_note_stays_inside_vault(tmp_path):
@@ -62,5 +62,5 @@ def test_save_note_stays_inside_vault(tmp_path):
 def test_hubs_skip_system_folders(tmp_path):
     for rel in ["00 Work.md", "Z/00 Health.md", "00 Video.md", ".trash/00 Old.md", "Templates/00 Tpl.md", "Note.md"]:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text("")
+        (tmp_path / rel).write_text("", encoding="utf-8")
     assert obsidian.hubs(tmp_path, "00 Video") == ["00 Health", "00 Work"]

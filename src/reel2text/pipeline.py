@@ -1,13 +1,15 @@
 """One reel end to end, shared by the CLI and the web UI: fetch -> transcribe -> on-screen text -> fix -> save."""
+
 from __future__ import annotations
 
 import json
 import math
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import yt_dlp
 
@@ -16,15 +18,38 @@ from .render import render
 
 # Cost presets. Claude analysis (summary/score/note/tasks) is used by the web UI only.
 TIERS: dict[str, dict[str, Any]] = {
-    "free": dict(ocr="none", llm_fix=False, ocr_model=None, fix_model=None, analysis_model=None,
-                 desc="caption + transcript only, no Claude"),
-    "cheap": dict(ocr="claude", llm_fix=False, ocr_model="claude-haiku-5-5", fix_model=None,
-                  analysis_model="claude-haiku-5-5", desc="+ on-screen text (Claude Haiku)"),
-    "standard": dict(ocr="claude", llm_fix=True, ocr_model="claude-haiku-5-5", fix_model="claude-opus-5-5",
-                     analysis_model="claude-sonnet-5-5",
-                     desc="+ Claude Opus fixes names/terms in the transcript"),
-    "best": dict(ocr="claude", llm_fix=True, ocr_model="claude-sonnet-5-5", fix_model="claude-opus-5-5",
-                 analysis_model="claude-opus-5-5", desc="on-screen text via Claude Sonnet, most stable"),
+    "free": dict(
+        ocr="none",
+        llm_fix=False,
+        ocr_model=None,
+        fix_model=None,
+        analysis_model=None,
+        desc="caption + transcript only, no Claude",
+    ),
+    "cheap": dict(
+        ocr="claude",
+        llm_fix=False,
+        ocr_model="claude-haiku-5-5",
+        fix_model=None,
+        analysis_model="claude-haiku-5-5",
+        desc="+ on-screen text (Claude Haiku)",
+    ),
+    "standard": dict(
+        ocr="claude",
+        llm_fix=True,
+        ocr_model="claude-haiku-5-5",
+        fix_model="claude-opus-5-5",
+        analysis_model="claude-sonnet-5-5",
+        desc="+ Claude Opus fixes names/terms in the transcript",
+    ),
+    "best": dict(
+        ocr="claude",
+        llm_fix=True,
+        ocr_model="claude-sonnet-5-5",
+        fix_model="claude-opus-5-5",
+        analysis_model="claude-opus-5-5",
+        desc="on-screen text via Claude Sonnet, most stable",
+    ),
 }
 DEFAULT_TIER = "standard"
 
@@ -49,7 +74,7 @@ class Settings:
         return 768 if "haiku" in self.ocr_model else 512  # Haiku drops lines on smaller frames
 
     @classmethod
-    def from_tier(cls, tier: str, **overrides: Any) -> "Settings":
+    def from_tier(cls, tier: str, **overrides: Any) -> Settings:
         t = TIERS[tier]
         base = {k: t[k] for k in ("ocr", "llm_fix", "ocr_model", "fix_model") if t[k] is not None}
         base.update({k: v for k, v in overrides.items() if v is not None})
@@ -57,6 +82,7 @@ class Settings:
 
 
 # ---------- cost estimate ----------
+
 
 def estimate_cost(tier: str, duration: float | None, interval: float = 1.0, analysis: bool = False) -> float:
     """Upper-bound-ish USD estimate for one reel. Without a duration, assume a 60 s reel."""
@@ -98,13 +124,14 @@ def probe(url: str, cookies_browser: str | None = None) -> dict[str, Any]:
 
 # ---------- processing ----------
 
+
 @dataclass
 class ReelResult:
     url: str
     code: str
-    author: str          # @handle
+    author: str  # @handle
     author_name: str
-    upload_date: str     # YYYY-MM-DD
+    upload_date: str  # YYYY-MM-DD
     duration: float
     caption: str
     transcript: str
@@ -124,7 +151,7 @@ class ReelResult:
         (out / f"{self.code}.json").write_text(json.dumps(asdict(self), ensure_ascii=False, indent=1), "utf-8")
 
     @classmethod
-    def load(cls, out: Path, code: str) -> "ReelResult | None":
+    def load(cls, out: Path, code: str) -> ReelResult | None:
         p = out / f"{code}.json"
         if not p.exists():
             return None
@@ -136,9 +163,7 @@ class ReelResult:
 _backend: transcribe.Backend | None = None  # Whisper model, loaded once per process
 
 
-def process_reel(
-    url: str, s: Settings, fetcher: fetch.Fetcher, on_step: Callable[[str], None] = print
-) -> ReelResult:
+def process_reel(url: str, s: Settings, fetcher: fetch.Fetcher, on_step: Callable[[str], None] = print) -> ReelResult:
     global _backend
     code = fetch.shortcode(url)
     spent_before = claude.spent_usd
@@ -173,15 +198,28 @@ def process_reel(
         fixes: list[tuple[str, str]] = []
         if s.llm_fix and tr.has_speech:
             on_step("fixing names and terms in the transcript")
-            fixes = transcribe.llm_fix(tr, s.fix_model, author=f"{author_name} (@{author})",
-                                       caption=info.get("description") or "", onscreen=ocr_lines)
+            fixes = transcribe.llm_fix(
+                tr,
+                s.fix_model,
+                author=f"{author_name} (@{author})",
+                caption=info.get("description") or "",
+                onscreen=ocr_lines,
+            )
 
         ocr_engine = {"claude": s.ocr_model, "local": "easyocr", "none": "-"}[s.ocr]
         backend_name = f"{_backend.name} / {_backend.model}"
         md_path = s.out / f"{code}.md"
         md_path.write_text(
-            render(url, info, tr, ocr_lines, backend_name, ocr_engine,
-                   subtitles_omitted=s.ocr == "claude" and tr.has_speech, fixes=fixes),
+            render(
+                url,
+                info,
+                tr,
+                ocr_lines,
+                backend_name,
+                ocr_engine,
+                subtitles_omitted=s.ocr == "claude" and tr.has_speech,
+                fixes=fixes,
+            ),
             encoding="utf-8",
         )
         if s.keep_media:
@@ -189,12 +227,23 @@ def process_reel(
 
     d = info.get("upload_date") or ""
     result = ReelResult(
-        url=url, code=code, author=author, author_name=author_name,
+        url=url,
+        code=code,
+        author=author,
+        author_name=author_name,
         upload_date=f"{d[:4]}-{d[4:6]}-{d[6:]}" if len(d) == 8 else d,
-        duration=float(info.get("duration") or 0), caption=(info.get("description") or "").strip(),
-        transcript=tr.text, language=tr.language, has_speech=tr.has_speech, speech_s=tr.speech_s,
-        fixes=fixes, ocr_lines=ocr_lines, ocr_engine=ocr_engine, backend=backend_name,
-        cost_usd=round(claude.spent_usd - spent_before, 4), md_path=str(md_path),
+        duration=float(info.get("duration") or 0),
+        caption=(info.get("description") or "").strip(),
+        transcript=tr.text,
+        language=tr.language,
+        has_speech=tr.has_speech,
+        speech_s=tr.speech_s,
+        fixes=fixes,
+        ocr_lines=ocr_lines,
+        ocr_engine=ocr_engine,
+        backend=backend_name,
+        cost_usd=round(claude.spent_usd - spent_before, 4),
+        md_path=str(md_path),
     )
     result.save(s.out)
     return result

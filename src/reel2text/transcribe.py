@@ -1,4 +1,5 @@
 """Speech -> text. Silero VAD gates two Whisper backends: mlx-whisper and faster-whisper."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -97,9 +98,7 @@ class FasterWhisperBackend:
         self.model = f"{self.model} ({device})"
 
     def run(self, audio: np.ndarray, lang: str | None) -> tuple[str, str | None]:
-        segments, info = self._m.transcribe(
-            audio, language=lang, beam_size=5, condition_on_previous_text=False
-        )
+        segments, info = self._m.transcribe(audio, language=lang, beam_size=5, condition_on_previous_text=False)
         return _join(s.text for s in segments), info.language
 
 
@@ -118,16 +117,28 @@ def make_backend(name: str, model: str | None, device: str) -> Backend:
 def load_audio(video: Path) -> np.ndarray | None:
     """Decode the audio track to 16 kHz mono float32 via ffmpeg. None if the video has no audio."""
     has_audio = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
-         "-of", "csv=p=0", str(video)],
-        capture_output=True, text=True, check=True,
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=index",
+            "-of",
+            "csv=p=0",
+            str(video),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.strip()
     if not has_audio:
         return None
     raw = subprocess.run(
-        ["ffmpeg", "-loglevel", "error", "-i", str(video), "-vn", "-ac", "1", "-ar", str(SR),
-         "-f", "f32le", "-"],
-        capture_output=True, check=True,
+        ["ffmpeg", "-loglevel", "error", "-i", str(video), "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+        capture_output=True,
+        check=True,
     ).stdout
     audio = np.frombuffer(raw, dtype=np.float32)
     return audio if audio.size else None
@@ -136,9 +147,7 @@ def load_audio(video: Path) -> np.ndarray | None:
 def transcribe(backend: Backend, audio: np.ndarray | None, lang: str | None) -> Transcript:
     if audio is None:
         return Transcript("", None, 0.0)
-    chunks = get_speech_timestamps(
-        audio, VadOptions(threshold=0.5, min_speech_duration_ms=250, speech_pad_ms=200)
-    )
+    chunks = get_speech_timestamps(audio, VadOptions(threshold=0.5, min_speech_duration_ms=250, speech_pad_ms=200))
     speech_s = sum(c["end"] - c["start"] for c in chunks) / SR
     if speech_s < max(MIN_SPEECH_S, MIN_SPEECH_RATIO * audio.size / SR):
         return Transcript("", None, speech_s)
@@ -194,9 +203,7 @@ _FIX_SCHEMA = {
 }
 
 
-def llm_fix(
-    tr: Transcript, model: str, author: str, caption: str, onscreen: list[str] | None
-) -> list[tuple[str, str]]:
+def llm_fix(tr: Transcript, model: str, author: str, caption: str, onscreen: list[str] | None) -> list[tuple[str, str]]:
     """Correct `tr.text` in place using Claude. Returns the list of (from, to) changes."""
     from .claude import ask_json
 

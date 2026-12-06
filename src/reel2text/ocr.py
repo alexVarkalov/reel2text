@@ -1,4 +1,5 @@
 """On-screen text: ffmpeg frames -> visual dedup -> Claude vision (default) or local EasyOCR."""
+
 from __future__ import annotations
 
 import base64
@@ -14,8 +15,8 @@ from PIL import Image
 
 from .claude import ask_json
 
-MAX_FRAMES = 60         # cap per reel for the Claude request
-FRAME_EDGE = 768        # long edge of frames sent to Claude, px (Haiku loses lines at 512)
+MAX_FRAMES = 60  # cap per reel for the Claude request
+FRAME_EDGE = 768  # long edge of frames sent to Claude, px (Haiku loses lines at 512)
 # A frame is "new" if more than CHANGED_PCT % of pixels of a 90x160 thumbnail changed by > PIXEL_DELTA.
 # Sensitive enough to catch one short word appearing; mean-difference metrics miss that.
 PIXEL_DELTA = 40
@@ -24,12 +25,23 @@ CHANGED_PCT = 0.3
 
 # ---------- frames ----------
 
+
 def extract_frames(video: Path, outdir: Path, interval: float) -> list[tuple[float, Path]]:
     """Sample a frame every `interval` s, drop frames that look the same as the last kept one."""
     outdir.mkdir(parents=True, exist_ok=True)
     subprocess.run(
-        ["ffmpeg", "-loglevel", "error", "-i", str(video),
-         "-vf", f"fps=1/{interval},scale=-2:'min(ih,1280)'", "-q:v", "2", str(outdir / "f_%05d.jpg")],
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-i",
+            str(video),
+            "-vf",
+            f"fps=1/{interval},scale=-2:'min(ih,1280)'",
+            "-q:v",
+            "2",
+            str(outdir / "f_%05d.jpg"),
+        ],
         check=True,
     )
     kept: list[tuple[float, Path]] = []
@@ -84,6 +96,7 @@ _SCHEMA = {
     "additionalProperties": False,
 }
 
+
 def _jpeg_b64(path: Path, edge: int) -> str:
     img = Image.open(path).convert("RGB")
     img.thumbnail((edge, edge))
@@ -116,15 +129,17 @@ def ocr_claude(
     content: list[dict[str, Any]] = []
     for n, (t, path) in enumerate(frames, 1):
         content.append({"type": "text", "text": f"Frame {n} at {t:.1f}s"})
-        content.append({"type": "image",
-                        "source": {"type": "base64", "media_type": "image/jpeg", "data": _jpeg_b64(path, edge)}})
+        content.append(
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": _jpeg_b64(path, edge)}}
+        )
     instructions = _INSTRUCTIONS + (_SUBTITLES_NOTE.format(transcript=transcript) if transcript else "")
     content.append({"type": "text", "text": instructions})
 
     data = ask_json(model, _SYSTEM, content, _SCHEMA, label=f"on-screen text ({len(frames)} frames)")
     # Subtitles duplicate the Transcript section, so drop them when we have speech.
     return [
-        item["text"].strip() for item in data["lines"]
+        item["text"].strip()
+        for item in data["lines"]
         if item["text"].strip() and not (transcript and item["kind"] == "subtitle")
     ]
 
@@ -180,20 +195,19 @@ def ocr_local(
     similarity: float = 85.0,
     window: int = 3,
 ) -> list[str]:
-    readers = [_reader(_LANGS[lang])] if lang in _LANGS else [_reader(l) for l in _AUTO]
+    readers = [_reader(_LANGS[lang])] if lang in _LANGS else [_reader(code) for code in _AUTO]
     from rapidfuzz import fuzz
 
     out: list[str] = []
     recent: deque[list[str]] = deque(maxlen=window)  # lines of the last few frames
     for _, frame in frames:
         lines, _ = max((_read_frame(r, frame, min_conf) for r in readers), key=lambda x: x[1])
-        seen = [l.lower() for prev in recent for l in prev] + [l.lower() for l in out[-window * 3 :]]
+        seen = [s.lower() for prev in recent for s in prev] + [s.lower() for s in out[-window * 3 :]]
         for line in lines:
             key = line.lower()
             # Same line as in a neighbouring frame, or a fragment of one -> drop.
             if any(
-                fuzz.ratio(key, s) >= similarity
-                or (len(key) <= len(s) and fuzz.partial_ratio(key, s) >= similarity)
+                fuzz.ratio(key, s) >= similarity or (len(key) <= len(s) and fuzz.partial_ratio(key, s) >= similarity)
                 for s in seen
             ):
                 continue

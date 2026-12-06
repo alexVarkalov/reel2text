@@ -1,4 +1,5 @@
 """Obsidian: hub list from the vault, note in the vault's Video-template format, safe write."""
+
 from __future__ import annotations
 
 import re
@@ -23,10 +24,7 @@ def labels(language: str | None) -> tuple[str, str, str]:
 
 def hubs(vault: Path, video_hub: str) -> list[str]:
     """Names of hub notes ("00 Something"), excluding the video hub that is always linked."""
-    names = {
-        p.stem for p in vault.rglob("00 *.md")
-        if not _SKIP_DIRS.intersection(p.relative_to(vault).parts)
-    }
+    names = {p.stem for p in vault.rglob("00 *.md") if not _SKIP_DIRS.intersection(p.relative_to(vault).parts)}
     names.discard(video_hub)
     return sorted(names, key=str.lower)
 
@@ -36,8 +34,7 @@ def _callout(title: str, text: str) -> str:
     return f"> [!quote]- {title}\n{body}"
 
 
-def build_note(r: ReelResult, title: str, body: str, hub_links: list[str], video_hub: str,
-               language: str | None) -> str:
+def build_note(r: ReelResult, title: str, body: str, hub_links: list[str], video_hub: str, language: str | None) -> str:
     t_tr, t_ocr, t_cap = labels(language)
     sources = []
     if r.has_speech and r.transcript:
@@ -51,7 +48,7 @@ def build_note(r: ReelResult, title: str, body: str, hub_links: list[str], video
         f"{datetime.now():%Y%m%d%H%M}\n\n---\n# {title}\n\n{body.strip()}\n\n"
         + "\n\n".join(sources)
         + f"\n\n---\n# Zero-Links\n{links}\n---\n# Links\n- .\n---\n# External Links\n"
-          f"- [@{r.author} — Instagram]({r.url})\n"
+        f"- [@{r.author} — Instagram]({r.url})\n"
     )
 
 
