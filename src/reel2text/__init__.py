@@ -1,1 +1,1 @@
-"""Instagram Reel -> Markdown (caption, transcript, on-screen text)."""
+"""Instagram Reel / TikTok -> Markdown (caption, transcript, on-screen text)."""

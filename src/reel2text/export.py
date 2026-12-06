@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .fetch import platform
 from .obsidian import labels
 from .pipeline import ReelResult
 
@@ -12,7 +13,7 @@ def as_text(r: ReelResult, a: dict[str, Any] | None, full: bool, md: bool = Fals
     """Summary (if analysed) + optionally the source texts. Plain text for messengers/notes, or Markdown."""
     t_tr, t_ocr, t_cap = labels((a or {}).get("language") or r.language)
     out: list[str] = []
-    title = a["title"] if a else f"@{r.author} — Instagram"
+    title = a["title"] if a else f"@{r.author} — {platform(r.url)}"
     out.append(f"# {title}" if md else title)
     if a:
         out.append(a["summary"])
@@ -32,5 +33,5 @@ def as_text(r: ReelResult, a: dict[str, Any] | None, full: bool, md: bool = Fals
             sources.append((t_cap, r.caption))
         for head, body in sources:
             out.append((f"## {head}" if md else f"— {head} —") + "\n" + body.strip())
-    out.append(f"[@{r.author} — Instagram]({r.url})" if md else f"@{r.author}: {r.url}")
+    out.append(f"[@{r.author} — {platform(r.url)}]({r.url})" if md else f"@{r.author}: {r.url}")
     return "\n\n".join(out) + "\n"

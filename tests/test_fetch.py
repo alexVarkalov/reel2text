@@ -1,5 +1,6 @@
 import pytest
 
+from reel2text import fetch
 from reel2text.fetch import shortcode
 
 
@@ -21,3 +22,50 @@ def test_shortcode(url):
 def test_shortcode_rejects_other_links(url):
     with pytest.raises(ValueError):
         shortcode(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.tiktok.com/@patrox/video/6742501081818877190",
+        "https://www.tiktok.com/@some.user_1/video/6742501081818877190?is_from_webapp=1&sender_device=pc",
+    ],
+)
+def test_tiktok_id(url):
+    assert shortcode(url) == "6742501081818877190"
+
+
+def test_tiktok_photo_post_is_rejected():
+    with pytest.raises(ValueError, match="photo posts"):
+        shortcode("https://www.tiktok.com/@someone/photo/7300000000000000000")
+
+
+def test_tiktok_short_link_is_resolved(monkeypatch):
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def geturl(self):
+            return "https://www.tiktok.com/@patrox/video/6742501081818877190?_r=1&u_code=x"
+
+    calls = []
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda req, timeout: calls.append(req.full_url) or Resp())
+    fetch.resolve.cache_clear()
+    assert shortcode("https://vm.tiktok.com/ZMabc123/") == "6742501081818877190"
+    assert (
+        fetch.resolve("https://www.tiktok.com/t/ZTxyz/") == "https://www.tiktok.com/@patrox/video/6742501081818877190"
+    )
+    assert len(calls) == 2
+    assert fetch.resolve("https://www.instagram.com/reel/CyiEi2VM0Ov/").endswith("CyiEi2VM0Ov/")  # no network
+    assert len(calls) == 2
+
+
+def test_author_per_platform():
+    ig = {"extractor_key": "Instagram", "channel": "jane.doe", "uploader": "Jane Doe"}
+    tt = {"extractor_key": "TikTok", "uploader": "patrox", "channel": "patroX", "uploader_id": "18702747"}
+    assert fetch.author(ig) == ("jane.doe", "Jane Doe")
+    assert fetch.author(tt) == ("patrox", "patroX")
+    assert fetch.platform("https://www.tiktok.com/@a/video/1") == "TikTok"

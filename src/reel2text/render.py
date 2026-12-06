@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .fetch import author as _author
 from .transcribe import Transcript
 
 
@@ -19,10 +20,10 @@ def render(
     n_images: int = 0,
 ) -> str:
     """Markdown for a reel, or for a photo post when n_images > 0 (no Transcript section then)."""
-    author = info.get("channel") or info.get("uploader_id") or info.get("uploader") or "unknown"
+    author, author_name = _author(info)
     d = info.get("upload_date") or ""
     date = f"{d[:4]}-{d[4:6]}-{d[6:]}" if len(d) == 8 else d
-    meta = [f"- url: {url}", f"- author: {info.get('uploader') or author}", f"- date: {date}"]
+    meta = [f"- url: {url}", f"- author: {author_name}", f"- date: {date}"]
     if n_images:
         meta += [
             f"- type: photo post, {n_images} image{'s' if n_images > 1 else ''}",

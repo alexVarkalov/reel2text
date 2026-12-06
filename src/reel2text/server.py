@@ -188,7 +188,7 @@ async def estimate(body: UrlIn, p: User) -> dict[str, Any]:
         "cached": cached,
         "duration": duration,
         "n_images": n_images,
-        "author": info.get("channel") or info.get("uploader_id") or info.get("uploader"),
+        "author": fetch.author(info)[0],
         "caption": (info.get("description") or "")[:300],
         "tiers": [
             {
@@ -418,7 +418,7 @@ async def create_tasks(code: str, body: TasksIn, p: User) -> dict[str, Any]:
     created = []
     try:
         for t in body.tasks:
-            desc = f"{t.description}\n\n[@{r.author} — Instagram]({r.url})".strip()
+            desc = f"{t.description}\n\n[@{r.author} — {fetch.platform(r.url)}]({r.url})".strip()
             created.append(
                 await run_in_threadpool(
                     client.create_task, t.content, desc, t.project_id, t.section_id, ["reel2text"], t.due_string or None
@@ -461,7 +461,7 @@ def serve(argv: list[str]) -> None:
         "--cookies-from-browser",
         metavar="BROWSER",
         default=None,
-        help="use this browser's Instagram cookies when anonymous access fails",
+        help="use this browser's Instagram/TikTok cookies when anonymous access fails",
     )
     args = p.parse_args(argv)
     _fetcher.cookies_browser = args.cookies_from_browser
