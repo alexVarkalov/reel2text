@@ -1,4 +1,4 @@
-"""Download a reel with yt-dlp: anonymous first, browser cookies as fallback."""
+"""Download a reel (video) or a photo post (images) with yt-dlp: anonymous first, browser cookies as fallback."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Any
 
 import yt_dlp
 
+MAX_IMAGES = 20  # Instagram carousels have at most 20 slides
 _SHORTCODE_RE = re.compile(r"instagram\.com/(?:[\w.]+/)?(?:reels?|p|tv)/([A-Za-z0-9_-]+)")
 
 
@@ -26,38 +27,93 @@ class Fetcher:
         self.cookies_browser = cookies_browser
         self.use_cookies = False
 
-    def download(self, url: str, workdir: Path) -> tuple[dict[str, Any], Path]:
-        """Download the video into workdir. Returns (metadata, video path)."""
+    def download(self, url: str, workdir: Path) -> tuple[dict[str, Any], Path | list[Path]]:
+        """Download into workdir. Returns (metadata, video path) or, for a photo post, (metadata, image paths)."""
         if not self.use_cookies:
             try:
-                return _download(url, workdir, None)
+                return _video_or_images(url, workdir, None)
             except yt_dlp.utils.DownloadError as e:
-                if "No video formats found" in str(e):  # photo / photo carousel: cookies won't help
-                    raise RuntimeError("post has no video (photo or photo carousel)") from None
                 if not self.cookies_browser:
                     raise RuntimeError(f"{_short(e)} (anonymous access failed; try --cookies-from-browser)") from None
                 print(f"  anonymous access failed, retrying with {self.cookies_browser} cookies")
                 self.use_cookies = True
         try:
-            return _download(url, workdir, self.cookies_browser)
+            return _video_or_images(url, workdir, self.cookies_browser)
         except yt_dlp.utils.DownloadError as e:
-            if "No video formats found" in str(e):
-                raise RuntimeError("post has no video (photo or photo carousel)") from None
             raise RuntimeError(_short(e)) from None
 
 
-def _download(url: str, workdir: Path, cookies_browser: str | None) -> tuple[dict[str, Any], Path]:
-    opts: dict[str, Any] = {
-        "format": "bestvideo*+bestaudio/best",
-        "merge_output_format": "mp4",
-        "outtmpl": str(workdir / "%(id)s.%(ext)s"),
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "noprogress": True,
-    }
+def _video_or_images(url: str, workdir: Path, cookies: str | None) -> tuple[dict[str, Any], Path | list[Path]]:
+    try:
+        return _download(url, workdir, cookies)
+    except yt_dlp.utils.DownloadError as e:
+        if "No video formats found" not in str(e):
+            raise
+    return _download_images(url, workdir, cookies)  # photo or carousel of photos
+
+
+class _Silent:
+    """yt-dlp prints errors before raising them; we report them ourselves (photo posts are not an error)."""
+
+    def debug(self, msg: str) -> None: ...
+    def info(self, msg: str) -> None: ...
+    def warning(self, msg: str) -> None: ...
+    def error(self, msg: str) -> None: ...
+
+
+def _opts(cookies_browser: str | None, **extra: Any) -> dict[str, Any]:
+    opts: dict[str, Any] = {"quiet": True, "no_warnings": True, "noprogress": True, "logger": _Silent(), **extra}
     if cookies_browser:
         opts["cookiesfrombrowser"] = (cookies_browser,)
+    return opts
+
+
+def post_entries(info: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """(metadata for the post, its items). A carousel's caption lives on the playlist, author on the items."""
+    if info.get("_type") != "playlist":
+        return info, [info]
+    entries = [e for e in info.get("entries") or [] if e]
+    meta = {**(entries[0] if entries else {})}
+    for k in ("id", "description"):
+        if info.get(k):
+            meta[k] = info[k]
+    return meta, entries
+
+
+def _download_images(url: str, workdir: Path, cookies_browser: str | None) -> tuple[dict[str, Any], list[Path]]:
+    with yt_dlp.YoutubeDL(_opts(cookies_browser, ignore_no_formats_error=True)) as ydl:
+        info = ydl.extract_info(url, download=False)
+        meta, entries = post_entries(info)
+        paths: list[Path] = []
+        for i, e in enumerate(entries[:MAX_IMAGES], 1):
+            thumbs = e.get("thumbnails") or []
+            if not thumbs:
+                continue
+            # yt-dlp lists thumbnails from worst to best; prefer explicit sizes when present
+            best = (
+                max(thumbs, key=lambda t: (t.get("width") or 0) * (t.get("height") or 0))
+                if thumbs[0].get("width")
+                else thumbs[-1]
+            )
+            path = workdir / f"img_{i:02d}.jpg"
+            try:
+                path.write_bytes(ydl.urlopen(best["url"]).read())
+            except Exception as err:  # noqa: BLE001 - network errors come in several types
+                raise yt_dlp.utils.DownloadError(f"image {i}: {err}") from None
+            paths.append(path)
+    if not paths:
+        raise RuntimeError("post has neither video nor images")
+    return meta, paths
+
+
+def _download(url: str, workdir: Path, cookies_browser: str | None) -> tuple[dict[str, Any], Path]:
+    opts = _opts(
+        cookies_browser,
+        format="bestvideo*+bestaudio/best",
+        merge_output_format="mp4",
+        outtmpl=str(workdir / "%(id)s.%(ext)s"),
+        noplaylist=True,
+    )
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
 

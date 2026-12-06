@@ -132,7 +132,7 @@
       <button id="analyze-btn" data-i18n="result.analyze"></button>
     </div>
     <details open id="d-tr"><summary data-i18n="result.transcript"></summary><div class="text" id="tr"></div></details>
-    <details id="d-ocr"><summary data-i18n="result.onscreen"></summary><ul class="lines" id="ocr"></ul></details>
+    <details id="d-ocr"><summary></summary><ul class="lines" id="ocr"></ul></details>
     <details id="d-cap"><summary data-i18n="result.caption"></summary><div class="text" id="cap"></div></details>
     <p class="muted" id="res-meta"></p>
   </section>
@@ -187,13 +187,15 @@ const I18N = {
     "url.placeholder": "Instagram Reel link", "url.go": "Estimate", "url.checking": "Checking…",
     "est.title": "1 · Cost", "est.open": "Open result", "est.start": "Start", "est.restart": "Process again",
     "est.seconds": "{0} s", "est.unknown": "duration unknown, estimate for ~60 s",
+    "est.images": "photo post · {0} images", "est.freeImages": "caption only: images are not read",
     "est.cached": "This reel has already been processed.", "est.upper": "Upper estimate, analysis included.",
     "progress.title": "2 · Processing", "progress.error": "Error: {0}", "progress.done": "✓ done",
     "result.title": "3 · Result", "result.noAnalysis": "No analysis (free tier).", "result.analyze": "Analyze (~$0.02)",
     "result.analyzing": "Analyzing…", "result.transcript": "Transcript", "result.onscreen": "On-screen text",
     "result.caption": "Caption", "result.noSpeech": "No speech (VAD found {0} s).",
     "result.fixed": "Corrected by Claude: {0}", "result.notExtracted": "not extracted",
-    "result.meta": "@{0} · {1} · {2} s · cost {3} · ",
+    "result.meta": "@{0} · {1} · {2} s · cost {3} · ", "result.metaImages": "@{0} · {1} · {2} images · cost {3} · ",
+    "result.onImages": "Text on images",
     "share.title": "Copy or download", "share.short": "Copy summary", "share.full": "Copy everything",
     "share.text": "Copy text", "share.download": "Download .md", "share.copied": "Copied, ready to paste.",
     "share.blocked": "the browser blocked copying",
@@ -215,13 +217,15 @@ const I18N = {
     "url.placeholder": "Ссылка на Instagram Reel", "url.go": "Оценить", "url.checking": "Проверяю…",
     "est.title": "1 · Цена", "est.open": "Открыть готовый", "est.start": "Запустить", "est.restart": "Обработать заново",
     "est.seconds": "{0} с", "est.unknown": "длительность неизвестна, оценка для ~60 с",
+    "est.images": "фото-пост · изображений: {0}", "est.freeImages": "только подпись: картинки не читаются",
     "est.cached": "Этот рилс уже обработан.", "est.upper": "Оценка сверху, с учётом анализа.",
     "progress.title": "2 · Обработка", "progress.error": "Ошибка: {0}", "progress.done": "✓ готово",
     "result.title": "3 · Результат", "result.noAnalysis": "Анализа нет (уровень free).", "result.analyze": "Проанализировать (~$0.02)",
     "result.analyzing": "Анализирую…", "result.transcript": "Транскрипт", "result.onscreen": "Текст на экране",
     "result.caption": "Подпись автора", "result.noSpeech": "Речи нет (VAD нашёл {0} с).",
     "result.fixed": "Исправлено Claude: {0}", "result.notExtracted": "не извлекался",
-    "result.meta": "@{0} · {1} · {2} с · стоимость {3} · ",
+    "result.meta": "@{0} · {1} · {2} с · стоимость {3} · ", "result.metaImages": "@{0} · {1} · изображений: {2} · стоимость {3} · ",
+    "result.onImages": "Текст на картинках",
     "share.title": "Скопировать или скачать", "share.short": "Скопировать конспект", "share.full": "Скопировать всё",
     "share.text": "Скопировать текст", "share.download": "Скачать .md", "share.copied": "Скопировано, можно вставлять.",
     "share.blocked": "браузер не дал скопировать",
@@ -381,12 +385,14 @@ $("url-form").onsubmit = async (e) => {
   }
 };
 function renderEstimate() {
-  const dur = est.duration ? t("est.seconds", Math.round(est.duration)) : t("est.unknown");
+  const dur = est.n_images ? t("est.images", est.n_images)
+    : est.duration ? t("est.seconds", Math.round(est.duration)) : t("est.unknown");
   $("est-meta").replaceChildren(
     el("div", {}, el("b", { textContent: "@" + (est.author || "?") }), " · " + dur),
     el("div", { className: "muted", textContent: est.caption }));
   $("tiers").replaceChildren(...est.tiers.map((x) => {
-    const desc = lang === "ru" ? TIER_DESC_RU[x.name] || x.desc : x.desc;
+    const desc = est.n_images && x.name === "free" ? t("est.freeImages")
+      : lang === "ru" ? TIER_DESC_RU[x.name] || x.desc : x.desc;
     const lab = el("label", { className: "tier" + (x.name === tier ? " sel" : "") },
       el("input", { type: "radio", name: "tier", value: x.name, checked: x.name === tier }),
       el("b", { textContent: x.name }), el("div", { className: "price", textContent: usd(x.cost) }),
@@ -445,6 +451,10 @@ function renderResult() {
        " " + a.score_reason),
     el("p", { textContent: a.summary }),
   ] : []));
+  // photo post: no transcript, the text read from the images is the main content
+  show("d-tr", !reel.n_images);
+  $("d-ocr").open = !!reel.n_images;
+  $("d-ocr").querySelector("summary").textContent = t(reel.n_images ? "result.onImages" : "result.onscreen");
   $("tr").textContent = reel.has_speech ? reel.transcript : t("result.noSpeech", reel.speech_s.toFixed(1));
   if (reel.fixes.length) $("tr").append(el("div", { className: "muted",
     textContent: "\n" + t("result.fixed", reel.fixes.map(([f, x]) => `“${f}” → “${x}”`).join("; ")) }));
@@ -452,7 +462,8 @@ function renderResult() {
   if (!reel.ocr_lines) $("ocr").replaceChildren(el("li", { className: "muted", textContent: t("result.notExtracted") }));
   $("cap").textContent = reel.caption || "—";
   $("res-meta").replaceChildren(
-    t("result.meta", reel.author, reel.upload_date, Math.round(reel.duration), usd(reel.cost_usd)),
+    reel.n_images ? t("result.metaImages", reel.author, reel.upload_date, reel.n_images, usd(reel.cost_usd))
+      : t("result.meta", reel.author, reel.upload_date, Math.round(reel.duration), usd(reel.cost_usd)),
     el("a", { href: reel.url, target: "_blank", textContent: "Instagram" }));
 }
 $("analyze-btn").onclick = async () => {

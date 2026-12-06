@@ -1,4 +1,5 @@
-"""On-screen text: ffmpeg frames -> visual dedup -> Claude vision (default) or local EasyOCR."""
+"""On-screen text: ffmpeg frames -> visual dedup -> Claude vision (default) or local EasyOCR.
+Photo posts skip the frame step: their images go to Claude (or EasyOCR) as they are."""
 
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from .claude import ask_json
 
 MAX_FRAMES = 60  # cap per reel for the Claude request
 FRAME_EDGE = 768  # long edge of frames sent to Claude, px (Haiku loses lines at 512)
+IMAGE_EDGE = 768  # photo/carousel slides: Haiku at 768 px matched Sonnet at 1024 px on a 10-slide carousel
 # A frame is "new" if more than CHANGED_PCT % of pixels of a 90x160 thumbnail changed by > PIXEL_DELTA.
 # Sensitive enough to catch one short word appearing; mean-difference metrics miss that.
 PIXEL_DELTA = 40
@@ -76,6 +78,22 @@ the speech, often a few words at a time);
   - "text": everything else (titles, headings, lists, labels, call-to-action, any designed overlay).
 - If there is no text at all, return an empty list."""
 
+_IMAGE_SYSTEM = (
+    "You transcribe the text in the images of an Instagram post: a single photo or the slides of a carousel, in order."
+)
+_IMAGE_INSTRUCTIONS = """List all text in the images, verbatim.
+
+- Order: slide by slide; within a slide, in reading order.
+- Keep the structure: a heading, each list item and each paragraph are separate lines. A sentence that only wraps \
+onto the next line is one line.
+- Skip what repeats on every slide without carrying meaning: the account handle, watermarks, page numbers, \
+"swipe" arrows.
+- Keep the original language, spelling, capitalization and punctuation. Do not translate, correct or add anything.
+- Include legible text that is part of the photo (signs, screens, labels) only when it carries meaning.
+- If part of a word is cut off or unreadable, write only what is legible.
+- kind: always "text".
+- If there is no text at all, return an empty list."""
+
 _SCHEMA = {
     "type": "object",
     "properties": {
@@ -119,7 +137,9 @@ def ocr_claude(
     transcript: str | None = None,
     edge: int = FRAME_EDGE,
     max_frames: int = MAX_FRAMES,
+    images: bool = False,
 ) -> list[str]:
+    """Video frames (t = seconds) or, with images=True, the slides of a photo post (t unused)."""
     if not frames:
         return []
     if len(frames) > max_frames:  # spread the budget evenly over the whole video
@@ -128,14 +148,19 @@ def ocr_claude(
 
     content: list[dict[str, Any]] = []
     for n, (t, path) in enumerate(frames, 1):
-        content.append({"type": "text", "text": f"Frame {n} at {t:.1f}s"})
+        content.append({"type": "text", "text": f"Slide {n}" if images else f"Frame {n} at {t:.1f}s"})
         content.append(
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": _jpeg_b64(path, edge)}}
         )
-    instructions = _INSTRUCTIONS + (_SUBTITLES_NOTE.format(transcript=transcript) if transcript else "")
+    if images:
+        system, instructions = _IMAGE_SYSTEM, _IMAGE_INSTRUCTIONS
+    else:
+        system = _SYSTEM
+        instructions = _INSTRUCTIONS + (_SUBTITLES_NOTE.format(transcript=transcript) if transcript else "")
     content.append({"type": "text", "text": instructions})
 
-    data = ask_json(model, _SYSTEM, content, _SCHEMA, label=f"on-screen text ({len(frames)} frames)")
+    what = f"{len(frames)} images" if images else f"{len(frames)} frames"
+    data = ask_json(model, system, content, _SCHEMA, label=f"on-screen text ({what})")
     # Subtitles duplicate the Transcript section, so drop them when we have speech.
     return [
         item["text"].strip()

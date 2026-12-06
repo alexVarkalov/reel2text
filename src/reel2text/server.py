@@ -182,15 +182,20 @@ async def estimate(body: UrlIn, p: User) -> dict[str, Any]:
         info = await run_in_threadpool(probe, body.url, _fetcher.cookies_browser)
     except Exception as e:  # noqa: BLE001
         raise _err(e) from None
-    duration = info.get("duration")
+    duration, n_images = info.get("duration"), info.get("n_images", 0)
     return {
         "code": code,
         "cached": cached,
         "duration": duration,
+        "n_images": n_images,
         "author": info.get("channel") or info.get("uploader_id") or info.get("uploader"),
         "caption": (info.get("description") or "")[:300],
         "tiers": [
-            {"name": k, "desc": v["desc"], "cost": round(estimate_cost(k, duration, analysis=True), 4)}
+            {
+                "name": k,
+                "desc": v["desc"],
+                "cost": round(estimate_cost(k, duration, analysis=True, n_images=n_images), 4),
+            }
             for k, v in TIERS.items()
         ],
     }
