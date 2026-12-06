@@ -1,4 +1,5 @@
 """Markdown output."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -46,9 +47,7 @@ def render(
         onscreen = "_No on-screen text detected._"
 
     return (
-        f"# @{author} — {info.get('id', '')}\n\n"
-        + "\n".join(meta)
-        + f"\n\n## Caption\n\n{caption}\n\n"
+        f"# @{author} — {info.get('id', '')}\n\n" + "\n".join(meta) + f"\n\n## Caption\n\n{caption}\n\n"
         f"## Transcript\n\n{speech}\n\n"
         f"## On-screen text\n\n{onscreen}\n"
     )

@@ -13,6 +13,7 @@ Usage:
 
 Output: one <shortcode>.md per reel in ./reels_out
 """
+
 import argparse
 import tempfile
 from pathlib import Path
@@ -27,10 +28,12 @@ def fetch_audio(url: str, workdir: Path, cookies_browser: str | None) -> tuple[d
         "outtmpl": str(workdir / "%(id)s.%(ext)s"),
         "quiet": True,
         "no_warnings": True,
-        "postprocessors": [{
-            "key": "FFmpegExtractAudio",
-            "preferredcodec": "wav",
-        }],
+        "postprocessors": [
+            {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": "wav",
+            }
+        ],
         "postprocessor_args": ["-ar", "16000", "-ac", "1"],  # whisper-friendly
     }
     if cookies_browser:
@@ -44,7 +47,7 @@ def transcribe(model: WhisperModel, audio: Path, lang: str | None) -> tuple[str,
     segments, meta = model.transcribe(
         str(audio),
         language=lang,
-        vad_filter=True,          # drops music-only stretches, cuts hallucinations
+        vad_filter=True,  # drops music-only stretches, cuts hallucinations
         beam_size=5,
     )
     text = " ".join(s.text.strip() for s in segments).strip()

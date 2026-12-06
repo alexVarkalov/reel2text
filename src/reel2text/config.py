@@ -3,6 +3,7 @@
 Without [users.*] sections the web UI runs in single-user mode on localhost, using the top-level
 [obsidian] / [todoist] settings. With users, everyone signs in and gets their own integrations and history.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -94,7 +95,8 @@ def _read() -> str:
 def load() -> Config:
     data = tomllib.loads(_read())
     users = {
-        name: _profile(name, sec) for name, sec in data.get("users", {}).items()
+        name: _profile(name, sec)
+        for name, sec in data.get("users", {}).items()
         if USERNAME_RE.match(name) and sec.get("password")
     }
     return Config(
@@ -105,6 +107,7 @@ def load() -> Config:
 
 
 # ---------- passwords & sessions ----------
+
 
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
@@ -142,9 +145,9 @@ def set_password(name: str, password: str) -> bool:
     # replace the password line inside this user's section (up to the next header)
     end = re.compile(r"^\[", re.M).search(text, m.end())
     stop = end.start() if end else len(text)
-    section = text[m.end():stop]
-    new, n = re.subn(r'^password\s*=.*$', line.replace("\\", "\\\\"), section, count=1, flags=re.M)
+    section = text[m.end() : stop]
+    new, n = re.subn(r"^password\s*=.*$", line.replace("\\", "\\\\"), section, count=1, flags=re.M)
     if not n:
         new = f"\n{line}" + section
-    CONFIG_PATH.write_text(text[:m.end()] + new + text[stop:], encoding="utf-8")
+    CONFIG_PATH.write_text(text[: m.end()] + new + text[stop:], encoding="utf-8")
     return True

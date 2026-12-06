@@ -1,4 +1,5 @@
 """Copy-paste text and a standalone .md for people without Obsidian/Todoist."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -18,8 +19,9 @@ def as_text(r: ReelResult, a: dict[str, Any] | None, full: bool, md: bool = Fals
         out.append("\n".join(("- " if md else "• ") + p for p in a["key_points"]))
         out.append("★" * a["score"] + "☆" * (5 - a["score"]) + f" {a['score_reason']}")
         if a.get("tasks"):  # instead of Todoist
-            out.append("\n".join(("- [ ] " if md else "☐ ") + f"{t['content']} — {t['description']}"
-                                 for t in a["tasks"]))
+            out.append(
+                "\n".join(("- [ ] " if md else "☐ ") + f"{t['content']} — {t['description']}" for t in a["tasks"])
+            )
     if full or not a:
         sources = []
         if r.has_speech and r.transcript:

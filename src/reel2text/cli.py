@@ -1,5 +1,6 @@
 """reel2text CLI: URLs -> one Markdown file per reel. `reel2text serve` starts the web UI,
 `reel2text adduser NAME` adds a web UI user (or changes their password)."""
+
 from __future__ import annotations
 
 import argparse
@@ -16,37 +17,70 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog="reel2text",
         description="Instagram Reels -> Markdown: caption, speech transcript, on-screen text. "
-                    "Run `reel2text serve` for the web UI.",
+        "Run `reel2text serve` for the web UI.",
     )
     p.add_argument("urls", nargs="*", help="reel/post URLs")
-    p.add_argument("-f", "--file", action="append", default=[], type=Path,
-                   help="text file with one URL per line (# comments allowed); repeatable")
+    p.add_argument(
+        "-f",
+        "--file",
+        action="append",
+        default=[],
+        type=Path,
+        help="text file with one URL per line (# comments allowed); repeatable",
+    )
     p.add_argument("-o", "--out", type=Path, default=Path("reels_out"), help="output dir (default: reels_out)")
-    p.add_argument("--backend", choices=["auto", "mlx", "faster"], default="auto",
-                   help="transcription backend (auto: mlx on Apple Silicon, else faster-whisper)")
-    p.add_argument("--model", default=None,
-                   help="Whisper model: tiny/base/small/medium/large-v3/large-v3-turbo or an HF repo "
-                        "(default: large-v3-turbo; small for faster-whisper on CPU)")
+    p.add_argument(
+        "--backend",
+        choices=["auto", "mlx", "faster"],
+        default="auto",
+        help="transcription backend (auto: mlx on Apple Silicon, else faster-whisper)",
+    )
+    p.add_argument(
+        "--model",
+        default=None,
+        help="Whisper model: tiny/base/small/medium/large-v3/large-v3-turbo or an HF repo "
+        "(default: large-v3-turbo; small for faster-whisper on CPU)",
+    )
     p.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto", help="faster-whisper device")
     p.add_argument("--lang", default=None, help="speech/OCR language, e.g. ru, pl, en (default: auto-detect)")
-    p.add_argument("--tier", choices=list(TIERS),
-                   help="cost preset: " + "; ".join(f"{k}: {v['desc']}" for k, v in TIERS.items())
-                        + f". Asked interactively if omitted (default: {DEFAULT_TIER}). "
-                        "Options below override the preset.")
-    p.add_argument("--ocr", choices=["claude", "local", "none"],
-                   help="on-screen text: Claude vision (needs ANTHROPIC_API_KEY or `ant auth login`), "
-                        "local EasyOCR ([local-ocr] extra), or skip")
-    p.add_argument("--llm-fix", action=argparse.BooleanOptionalAction, default=None,
-                   help="let Claude fix misheard names/terms in the transcript, using caption and on-screen text")
+    p.add_argument(
+        "--tier",
+        choices=list(TIERS),
+        help="cost preset: "
+        + "; ".join(f"{k}: {v['desc']}" for k, v in TIERS.items())
+        + f". Asked interactively if omitted (default: {DEFAULT_TIER}). "
+        "Options below override the preset.",
+    )
+    p.add_argument(
+        "--ocr",
+        choices=["claude", "local", "none"],
+        help="on-screen text: Claude vision (needs ANTHROPIC_API_KEY or `ant auth login`), "
+        "local EasyOCR ([local-ocr] extra), or skip",
+    )
+    p.add_argument(
+        "--llm-fix",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="let Claude fix misheard names/terms in the transcript, using caption and on-screen text",
+    )
     p.add_argument("--ocr-model", help="Claude model for --ocr claude (e.g. claude-haiku-5-5, claude-sonnet-5-5)")
     p.add_argument("--fix-model", help="Claude model for --llm-fix (e.g. claude-opus-5-5)")
-    p.add_argument("--ocr-interval", type=float, default=1.0,
-                   help="seconds between sampled frames; unchanged frames are dropped (default: 1)")
+    p.add_argument(
+        "--ocr-interval",
+        type=float,
+        default=1.0,
+        help="seconds between sampled frames; unchanged frames are dropped (default: 1)",
+    )
     p.add_argument("--ocr-min-conf", type=float, default=0.5, help="--ocr local: drop text below this confidence")
-    p.add_argument("--cookies-from-browser", metavar="BROWSER", default=None,
-                   help="fallback when anonymous access fails: chrome, firefox, safari, ...")
-    p.add_argument("--sleep", type=float, default=3.0,
-                   help="pause between downloads in seconds, ±30%% jitter (default: 3)")
+    p.add_argument(
+        "--cookies-from-browser",
+        metavar="BROWSER",
+        default=None,
+        help="fallback when anonymous access fails: chrome, firefox, safari, ...",
+    )
+    p.add_argument(
+        "--sleep", type=float, default=3.0, help="pause between downloads in seconds, ±30%% jitter (default: 3)"
+    )
     p.add_argument("--force", action="store_true", help="re-process reels that already have a .md")
     p.add_argument("--keep-media", action="store_true", help="keep the downloaded .mp4 next to the .md")
     args = p.parse_args(argv)
@@ -140,16 +174,28 @@ def main(argv: list[str] | None = None) -> None:
 
     pending = sum(map(_pending, urls))
     explicit = any(v is not None for v in (args.ocr, args.llm_fix, args.ocr_model, args.fix_model))
-    tier = args.tier or (_choose_tier(pending) if pending and not explicit and sys.stdin.isatty()
-                         else DEFAULT_TIER)
+    tier = args.tier or (_choose_tier(pending) if pending and not explicit and sys.stdin.isatty() else DEFAULT_TIER)
     settings = Settings.from_tier(
-        tier, out=args.out, ocr=args.ocr, llm_fix=args.llm_fix, ocr_model=args.ocr_model,
-        fix_model=args.fix_model, ocr_interval=args.ocr_interval, ocr_min_conf=args.ocr_min_conf,
-        lang=args.lang, backend=args.backend, model=args.model, device=args.device, keep_media=args.keep_media,
+        tier,
+        out=args.out,
+        ocr=args.ocr,
+        llm_fix=args.llm_fix,
+        ocr_model=args.ocr_model,
+        fix_model=args.fix_model,
+        ocr_interval=args.ocr_interval,
+        ocr_min_conf=args.ocr_min_conf,
+        lang=args.lang,
+        backend=args.backend,
+        model=args.model,
+        device=args.device,
+        keep_media=args.keep_media,
     )
     est = pending * estimate_cost(tier, None)
-    print(f"Tier: {tier}{' (with overrides)' if explicit else ''}"
-          f"{f', estimated {_usd(est)}' if est and not explicit else ''}\n", flush=True)
+    print(
+        f"Tier: {tier}{' (with overrides)' if explicit else ''}"
+        f"{f', estimated {_usd(est)}' if est and not explicit else ''}\n",
+        flush=True,
+    )
 
     fetcher = fetch.Fetcher(args.cookies_from_browser)
     results: list[tuple[str, str, str]] = []  # (status, url, detail)

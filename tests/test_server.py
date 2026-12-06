@@ -1,4 +1,5 @@
 """Web API: auth, per-user state, exports. Uses FastAPI's TestClient, no real server or network."""
+
 import json
 
 import pytest
@@ -14,10 +15,13 @@ def env(cfg_path, tmp_path):
     out, vault = tmp_path / "reels", tmp_path / "vault"
     out.mkdir()
     vault.mkdir()
-    cfg_path.write_text(f"out = '{out}'\n")
+    cfg_path.write_text(f"out = '{out}'\n", encoding="utf-8")
     config.set_password("alex", "alex-pw")
     config.set_password("wife", "wife-pw")
-    cfg_path.write_text(cfg_path.read_text() + f"\n[users.alex.obsidian]\nvault = '{vault}'\nfolders = [\"Inbox\", \"Z-Core\"]\n")
+    cfg_path.write_text(
+        cfg_path.read_text(encoding="utf-8")
+        + f'\n[users.alex.obsidian]\nvault = \'{vault}\'\nfolders = ["Inbox", "Z-Core"]\n'
+    )
     make_reel().save(out)
     return {"out": out, "vault": vault}
 
@@ -72,7 +76,7 @@ def test_state_and_history_are_per_user(env):
 
     state = env["out"] / "users" / "alex" / "ABCDE12345.json"
     state.parent.mkdir(parents=True)
-    state.write_text(json.dumps({"analysis": ANALYSIS, "exports": {}, "cost_usd": 0.005}))
+    state.write_text(json.dumps({"analysis": ANALYSIS, "exports": {}, "cost_usd": 0.005}), encoding="utf-8")
     r = alex.get("/api/reels/ABCDE12345").json()
     assert r["analysis"]["title"] == "Test title" and r["cost_usd"] == 0.015 and "note_body" in r
 
@@ -117,7 +121,7 @@ def test_bad_input(env):
 def test_single_user_mode(cfg_path, tmp_path, monkeypatch):
     out = tmp_path / "reels"
     out.mkdir()
-    cfg_path.write_text(f"out = '{out}'\n")
+    cfg_path.write_text(f"out = '{out}'\n", encoding="utf-8")
     make_reel(analysis=ANALYSIS).save(out)  # results saved before per-user state existed
     c = client()
     assert c.get("/api/config").json()["user"] == "local"

@@ -50,8 +50,12 @@ def test_silence_is_no_speech_and_skips_whisper():
 
 
 def test_llm_fix_applies_only_unambiguous_changes(monkeypatch):
-    changes = [{"from": "Clod", "to": "Claude"}, {"from": "the", "to": "THE"}, {"from": "absent", "to": "x"},
-               {"from": "same", "to": "same"}]
+    changes = [
+        {"from": "Clod", "to": "Claude"},
+        {"from": "the", "to": "THE"},
+        {"from": "absent", "to": "x"},
+        {"from": "same", "to": "same"},
+    ]
     monkeypatch.setattr("reel2text.claude.ask_json", lambda *a, **k: {"changes": changes})
     tr = transcribe.Transcript("I asked Clod about the plan and the same thing.", "en", 5.0)
     applied = transcribe.llm_fix(tr, "m", "a", "", None)
@@ -64,8 +68,13 @@ def test_ocr_drops_subtitles_only_with_transcript(monkeypatch, tmp_path):
 
     frame = tmp_path / "f.jpg"
     Image.new("RGB", (720, 1280), "white").save(frame)
-    lines = {"lines": [{"text": " Title ", "kind": "text"}, {"text": "said words", "kind": "subtitle"},
-                       {"text": " ", "kind": "text"}]}
+    lines = {
+        "lines": [
+            {"text": " Title ", "kind": "text"},
+            {"text": "said words", "kind": "subtitle"},
+            {"text": " ", "kind": "text"},
+        ]
+    }
     sent = {}
 
     def fake(model, system, content, schema, label):
@@ -102,8 +111,24 @@ def test_extract_frames_drops_duplicates(tmp_path):
 
     video = tmp_path / "v.mp4"
     # 2 s red, then 2 s blue -> two distinct frames out of ~4 samples
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=red:s=180x320:d=2",
-                    "-f", "lavfi", "-i", "color=blue:s=180x320:d=2",
-                    "-filter_complex", "[0][1]concat=n=2:v=1", str(video)], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=red:s=180x320:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=blue:s=180x320:d=2",
+            "-filter_complex",
+            "[0][1]concat=n=2:v=1",
+            str(video),
+        ],
+        check=True,
+    )
     frames = ocr.extract_frames(video, tmp_path / "frames", 1.0)
     assert len(frames) == 2 and frames[0][0] == 0.0

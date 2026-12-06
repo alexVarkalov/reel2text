@@ -1,4 +1,5 @@
 """Minimal Todoist API v1 client: list projects/sections/labels, create tasks."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -44,8 +45,15 @@ class Todoist:
     def labels(self) -> list[str]:
         return [lab["name"] for lab in self._list("/labels")]
 
-    def create_task(self, content: str, description: str, project_id: str | None, section_id: str | None,
-                    labels: list[str], due_string: str | None) -> dict[str, Any]:
+    def create_task(
+        self,
+        content: str,
+        description: str,
+        project_id: str | None,
+        section_id: str | None,
+        labels: list[str],
+        due_string: str | None,
+    ) -> dict[str, Any]:
         body: dict[str, Any] = {"content": content, "description": description, "labels": labels}
         if project_id:
             body["project_id"] = project_id

@@ -1,4 +1,5 @@
 """Claude analysis of an extracted reel: summary, score, note title, matching hubs, Todoist tasks."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -46,8 +47,12 @@ def _schema(hubs: list[str], destinations: list[str] | None) -> dict[str, Any]:
             "hubs": {"type": "array", "items": {"type": "string", "enum": hubs} if hubs else {"type": "string"}},
             "tasks": {
                 "type": "array",
-                "items": {"type": "object", "properties": task_props, "required": list(task_props),
-                          "additionalProperties": False},
+                "items": {
+                    "type": "object",
+                    "properties": task_props,
+                    "required": list(task_props),
+                    "additionalProperties": False,
+                },
             },
         },
         "required": ["language", "title", "summary", "key_points", "score", "score_reason", "hubs", "tasks"],
@@ -59,7 +64,9 @@ def analyze(r: ReelResult, model: str, hubs: list[str], destinations: list[str] 
     parts = [f"<author>{r.author_name} (@{r.author})</author>"]
     if r.caption:
         parts.append(f"<caption>\n{r.caption}\n</caption>")
-    parts.append(f"<transcript>\n{r.transcript}\n</transcript>" if r.has_speech else "<transcript>(no speech)</transcript>")
+    parts.append(
+        f"<transcript>\n{r.transcript}\n</transcript>" if r.has_speech else "<transcript>(no speech)</transcript>"
+    )
     if r.ocr_lines:
         parts.append("<on_screen_text>\n" + "\n".join(r.ocr_lines) + "\n</on_screen_text>")
     if hubs:
@@ -68,8 +75,9 @@ def analyze(r: ReelResult, model: str, hubs: list[str], destinations: list[str] 
         parts.append("<todoist_destinations>\n" + "\n".join(destinations) + "\n</todoist_destinations>")
     parts.append(_INSTRUCTIONS.format(todoist=_TODOIST_RULES if destinations else ""))
 
-    data = ask_json(model, _SYSTEM, [{"type": "text", "text": "\n\n".join(parts)}],
-                    _schema(hubs, destinations), label="analysis")
+    data = ask_json(
+        model, _SYSTEM, [{"type": "text", "text": "\n\n".join(parts)}], _schema(hubs, destinations), label="analysis"
+    )
     data["tasks"] = data["tasks"][:3]
     data["hubs"] = list(dict.fromkeys(data["hubs"]))[:3]
     data["model"] = model

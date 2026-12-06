@@ -3,6 +3,7 @@
 Reel extraction (transcript, on-screen text) is shared between users; analysis, exports and history are per user,
 stored in <out>/users/<name>/<code>.json.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -55,6 +56,7 @@ def _err(e: Exception) -> HTTPException:
 
 # ---------- auth ----------
 
+
 def _sign(name: str, exp: int, pw_hash: str) -> str:
     # the password hash is part of the signature, so changing a password signs out that user everywhere
     msg = f"{name}|{exp}|{pw_hash}".encode()
@@ -95,8 +97,9 @@ async def login(body: LoginIn, response: Response) -> dict[str, str]:
         await asyncio.sleep(1)  # slows down password guessing
         raise HTTPException(401, "wrong name or password")
     exp = int(time.time()) + SESSION_S
-    response.set_cookie(COOKIE, f"{p.name}.{exp}.{_sign(p.name, exp, p.password)}",
-                        max_age=SESSION_S, httponly=True, samesite="lax")
+    response.set_cookie(
+        COOKIE, f"{p.name}.{exp}.{_sign(p.name, exp, p.password)}", max_age=SESSION_S, httponly=True, samesite="lax"
+    )
     return {"user": p.name}
 
 
@@ -107,6 +110,7 @@ def logout(response: Response) -> dict[str, bool]:
 
 
 # ---------- per-user state ----------
+
 
 def _state_file(out: Path, p: Profile, code: str) -> Path:
     return out / "users" / p.name / f"{code}.json"
@@ -138,6 +142,7 @@ def _save(p: Profile, code: str, st: dict[str, Any]) -> None:
 
 # ---------- pages & settings ----------
 
+
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(_WEB / "index.html")
@@ -147,14 +152,20 @@ def index() -> FileResponse:
 def get_config(p: User) -> dict[str, Any]:
     c = _cfg()
     return {
-        "auth": c.auth, "user": p.name,
-        "obsidian": bool(p.vault), "vault": str(p.vault or ""), "folders": p.folders,
-        "todoist": bool(p.todoist_token), "config_path": str(config.CONFIG_PATH),
-        "tiers": [{"name": k, "desc": v["desc"]} for k, v in TIERS.items()], "default_tier": DEFAULT_TIER,
+        "auth": c.auth,
+        "user": p.name,
+        "obsidian": bool(p.vault),
+        "vault": str(p.vault or ""),
+        "folders": p.folders,
+        "todoist": bool(p.todoist_token),
+        "config_path": str(config.CONFIG_PATH),
+        "tiers": [{"name": k, "desc": v["desc"]} for k, v in TIERS.items()],
+        "default_tier": DEFAULT_TIER,
     }
 
 
 # ---------- estimate & processing ----------
+
 
 class UrlIn(BaseModel):
     url: str
@@ -165,19 +176,23 @@ async def estimate(body: UrlIn, p: User) -> dict[str, Any]:
     try:
         code = fetch.shortcode(body.url)
     except ValueError as e:
-        raise _err(e)
+        raise _err(e) from None
     cached = ReelResult.load(_cfg().out, code) is not None
     try:
         info = await run_in_threadpool(probe, body.url, _fetcher.cookies_browser)
     except Exception as e:  # noqa: BLE001
-        raise _err(e)
+        raise _err(e) from None
     duration = info.get("duration")
     return {
-        "code": code, "cached": cached, "duration": duration,
+        "code": code,
+        "cached": cached,
+        "duration": duration,
         "author": info.get("channel") or info.get("uploader_id") or info.get("uploader"),
         "caption": (info.get("description") or "")[:300],
-        "tiers": [{"name": k, "desc": v["desc"], "cost": round(estimate_cost(k, duration, analysis=True), 4)}
-                  for k, v in TIERS.items()],
+        "tiers": [
+            {"name": k, "desc": v["desc"], "cost": round(estimate_cost(k, duration, analysis=True), 4)}
+            for k, v in TIERS.items()
+        ],
     }
 
 
@@ -245,6 +260,7 @@ async def job_events(job_id: str, p: User) -> StreamingResponse:
 
 # ---------- results ----------
 
+
 @app.get("/api/reels")
 def list_reels(p: User) -> list[dict[str, Any]]:
     c = _cfg()
@@ -256,8 +272,16 @@ def list_reels(p: User) -> list[dict[str, Any]]:
         except HTTPException:
             continue
         a = st["analysis"] or {}
-        items.append({"code": r.code, "author": r.author, "title": a.get("title"), "score": a.get("score"),
-                      "date": r.upload_date, "exports": st["exports"]})
+        items.append(
+            {
+                "code": r.code,
+                "author": r.author,
+                "title": a.get("title"),
+                "score": a.get("score"),
+                "date": r.upload_date,
+                "exports": st["exports"],
+            }
+        )
     return items
 
 
@@ -302,7 +326,7 @@ async def reanalyze(code: str, body: AnalyzeIn, p: User) -> dict[str, Any]:
     try:
         st["analysis"] = await run_in_threadpool(_run_analysis, r, body.model, p)
     except Exception as e:  # noqa: BLE001
-        raise _err(e)
+        raise _err(e) from None
     st["cost_usd"] = round(st["cost_usd"] + claude.spent_usd - spent, 4)
     _save(p, code, st)
     return get_reel(code, p)
@@ -316,9 +340,13 @@ def export_text(code: str, p: User, full: bool = False, fmt: str = "text") -> Pl
     title = (st["analysis"] or {}).get("title") or f"{r.author} {r.code}"
     name = re.sub(r'[\\/*?:"<>|#^\[\]]', "", title).strip()[:100] or r.code
     return PlainTextResponse(
-        export.as_text(r, st["analysis"], full=True, md=True), media_type="text/markdown; charset=utf-8",
-        headers={"Content-Disposition": f"attachment; filename=\"{r.code}.md\"; "
-                                        f"filename*=UTF-8''{urllib.parse.quote(name)}.md"})
+        export.as_text(r, st["analysis"], full=True, md=True),
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{r.code}.md"; '
+            f"filename*=UTF-8''{urllib.parse.quote(name)}.md"
+        },
+    )
 
 
 @app.get("/api/todoist/destinations")
@@ -326,7 +354,7 @@ async def todoist_destinations(p: User) -> list[dict[str, Any]]:
     try:
         return await run_in_threadpool(_destinations, p) or []
     except Exception as e:  # noqa: BLE001
-        raise _err(e)
+        raise _err(e) from None
 
 
 class NoteIn(BaseModel):
@@ -348,13 +376,15 @@ def save_note(code: str, body: NoteIn, p: User) -> dict[str, Any]:
     try:
         path = obsidian.save_note(p.vault, body.folder, body.title, content)
     except (FileExistsError, ValueError) as e:
-        raise _err(e)
+        raise _err(e) from None
     rel = path.relative_to(p.vault).as_posix()
     st["exports"]["obsidian"] = rel
     _save(p, code, st)
-    return {"path": rel,
-            "obsidian_url": "obsidian://open?" + urllib.parse.urlencode(
-                {"vault": p.vault.name, "file": rel}, quote_via=urllib.parse.quote)}
+    return {
+        "path": rel,
+        "obsidian_url": "obsidian://open?"
+        + urllib.parse.urlencode({"vault": p.vault.name, "file": rel}, quote_via=urllib.parse.quote),
+    }
 
 
 @app.get("/api/obsidian/hubs")
@@ -384,10 +414,13 @@ async def create_tasks(code: str, body: TasksIn, p: User) -> dict[str, Any]:
     try:
         for t in body.tasks:
             desc = f"{t.description}\n\n[@{r.author} — Instagram]({r.url})".strip()
-            created.append(await run_in_threadpool(
-                client.create_task, t.content, desc, t.project_id, t.section_id, ["reel2text"], t.due_string or None))
+            created.append(
+                await run_in_threadpool(
+                    client.create_task, t.content, desc, t.project_id, t.section_id, ["reel2text"], t.due_string or None
+                )
+            )
     except Exception as e:  # noqa: BLE001
-        raise _err(e)
+        raise _err(e) from None
     finally:
         if created:
             st["exports"].setdefault("todoist", []).extend(created)
@@ -396,6 +429,7 @@ async def create_tasks(code: str, body: TasksIn, p: User) -> dict[str, Any]:
 
 
 # ---------- entry point ----------
+
 
 def _lan_ip() -> str:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -412,25 +446,36 @@ def serve(argv: list[str]) -> None:
     global _lan
     p = argparse.ArgumentParser(prog="reel2text serve", description="Start the reel2text web UI.")
     p.add_argument("--port", type=int, default=8765)
-    p.add_argument("--lan", action="store_true",
-                   help="listen on the local network (Wi-Fi) instead of this computer only; requires users")
+    p.add_argument(
+        "--lan",
+        action="store_true",
+        help="listen on the local network (Wi-Fi) instead of this computer only; requires users",
+    )
     p.add_argument("--no-browser", action="store_true", help="don't open the browser")
-    p.add_argument("--cookies-from-browser", metavar="BROWSER", default=None,
-                   help="use this browser's Instagram cookies when anonymous access fails")
+    p.add_argument(
+        "--cookies-from-browser",
+        metavar="BROWSER",
+        default=None,
+        help="use this browser's Instagram cookies when anonymous access fails",
+    )
     args = p.parse_args(argv)
     _fetcher.cookies_browser = args.cookies_from_browser
     c = config.load()
     if args.lan and not c.auth:
-        raise SystemExit("--lan needs at least one user, so the site isn't open to everyone on the network:\n"
-                         "  reel2text adduser NAME")
+        raise SystemExit(
+            "--lan needs at least one user, so the site isn't open to everyone on the network:\n"
+            "  reel2text adduser NAME"
+        )
     _lan = args.lan
     print(f"config: {config.CONFIG_PATH}\nreels:  {c.out}")
     if c.auth:
         for u in c.users.values():
             print(f"user {u.name}: obsidian {u.vault or '-'} · todoist {'on' if u.todoist_token else '-'}")
     else:
-        print(f"obsidian: {c.local.vault or 'not configured'} · "
-              f"todoist: {'on' if c.local.todoist_token else 'not configured'}")
+        print(
+            f"obsidian: {c.local.vault or 'not configured'} · "
+            f"todoist: {'on' if c.local.todoist_token else 'not configured'}"
+        )
     host = "0.0.0.0" if args.lan else "127.0.0.1"
     url = f"http://127.0.0.1:{args.port}"
     print(f"open {url}" + (f"  ·  on other devices: http://{_lan_ip()}:{args.port}" if args.lan else ""))
