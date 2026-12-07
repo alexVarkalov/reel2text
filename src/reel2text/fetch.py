@@ -51,6 +51,14 @@ def resolve(url: str) -> str:
     return final.split("?")[0]
 
 
+def codes_in(text: str) -> set[str]:
+    """Ids (as shortcode() returns them) of every post linked in a text. Offline: short links aren't expanded."""
+    codes = {m.group(1) for m in _SHORTCODE_RE.finditer(text)}
+    codes |= {m.group(2) for m in _TIKTOK_RE.finditer(text)}
+    codes |= {f"yt_{m.group(1)}" for m in _SHORTS_RE.finditer(text)}
+    return codes
+
+
 def platform(url: str) -> str:
     if "tiktok.com" in url:
         return "TikTok"

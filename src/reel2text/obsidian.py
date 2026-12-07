@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from .fetch import platform, profile_url
+from .fetch import codes_in, platform, profile_url
 from .pipeline import ReelResult
 
 _SKIP_DIRS = {".trash", ".obsidian", "Templates"}
@@ -49,11 +49,42 @@ def build_note(r: ReelResult, title: str, body: str, hub_links: list[str], video
     if profile := profile_url(r.author, r.url):
         who = f"@{r.author}" if r.author_name in ("", r.author) else f"{r.author_name} (@{r.author})"
         external += f"- [{who}]({profile})\n"
+    author = author_link(r.author, r.author_name)
     return (
         f"{datetime.now():%Y%m%d%H%M}\n\n---\n# {title}\n\n{body.strip()}\n\n"
         + "\n\n".join(sources)
-        + f"\n\n---\n# Zero-Links\n{links}\n---\n# Links\n- .\n---\n# External Links\n{external}"
+        + f"\n\n---\n# Zero-Links\n{links}\n---\n# Links\n- {author or '.'}\n---\n# External Links\n{external}"
     )
+
+
+def author_link(handle: str, name: str) -> str | None:
+    """[[@handle|Name]]: one note per author, so its backlinks list all of that author's notes.
+    Linked by handle (unique, rarely changes), shown by the channel name."""
+    handle = _unsafe_link(handle)
+    if not handle or handle == "unknown":
+        return None
+    name = _unsafe_link(name)
+    return f"[[@{handle}|{name}]]" if name and name != handle else f"[[@{handle}]]"
+
+
+def _unsafe_link(s: str) -> str:
+    return " ".join(re.sub(r"[\[\]|#^]", "", s or "").split())
+
+
+def find_note(vault: Path, code: str) -> Path | None:
+    """A note anywhere in the vault (not .trash/.obsidian) that links to this post, e.g. saved earlier and moved."""
+    needle = code.removeprefix("yt_")
+    for p in vault.rglob("*.md"):
+        rel = p.relative_to(vault).parts
+        if rel[0] in (".trash", ".obsidian"):
+            continue
+        try:
+            text = p.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if needle in text and code in codes_in(text):
+            return p
+    return None
 
 
 def save_note(vault: Path, folder: str, title: str, content: str) -> Path:

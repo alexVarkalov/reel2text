@@ -41,6 +41,28 @@ def test_build_note_follows_template():
     assert "# Zero-Links\n- [[00 Video]]\n- [[00 Work]]" in note
     assert "- [@someone — Instagram](https://www.instagram.com/p/ABCDE12345/)" in note
     assert "- [Some One (@someone)](https://www.instagram.com/someone/)" in note
+    assert "# Links\n- [[@someone|Some One]]\n---" in note
+
+
+def test_author_link():
+    assert obsidian.author_link("patrox", "patroX") == "[[@patrox|patroX]]"
+    assert obsidian.author_link("jane", "jane") == "[[@jane]]"
+    assert obsidian.author_link("jane", "") == "[[@jane]]"
+    assert obsidian.author_link("jane", "A | B [x] #1") == "[[@jane|A B x 1]]"
+    assert obsidian.author_link("unknown", "Someone") is None
+
+
+def test_find_note_anywhere_in_vault(tmp_path):
+    (tmp_path / "Archive" / "2026").mkdir(parents=True)
+    (tmp_path / ".trash").mkdir()
+    (tmp_path / "other.md").write_text("[x](https://www.instagram.com/p/ABCDE123456/)", encoding="utf-8")
+    (tmp_path / ".trash" / "old.md").write_text("https://www.instagram.com/p/ABCDE12345/", encoding="utf-8")
+    assert obsidian.find_note(tmp_path, "ABCDE12345") is None  # longer code and a trashed note don't count
+    moved = tmp_path / "Archive" / "2026" / "Note.md"
+    moved.write_text("- [@a — Instagram](https://www.instagram.com/someone/reel/ABCDE12345/?igsh=x)", encoding="utf-8")
+    assert obsidian.find_note(tmp_path, "ABCDE12345") == moved
+    (tmp_path / "s.md").write_text("https://youtube.com/shorts/BGQWPY4IigY?si=1", encoding="utf-8")
+    assert obsidian.find_note(tmp_path, "yt_BGQWPY4IigY") == tmp_path / "s.md"
 
 
 def test_save_note_sanitizes_and_never_overwrites(tmp_path):

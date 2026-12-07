@@ -103,10 +103,18 @@ def test_obsidian_save(env):
     assert r.status_code == 200 and r.json()["path"] == "Z-Core/My note.md"
     assert (env["vault"] / "Z-Core" / "My note.md").exists()
     assert "obsidian://open?vault=vault&file=Z-Core%2FMy%20note.md" == r.json()["obsidian_url"]
-    assert alex.post("/api/reels/ABCDE12345/obsidian", json=body).status_code == 400  # exists, no overwrite
+    assert alex.get("/api/reels/ABCDE12345").json()["existing_note"]["path"] == "Z-Core/My note.md"
+    assert alex.get("/api/reels/ABCDE12345").json()["exports"]["obsidian"] == "Z-Core/My note.md"
+    other = {**body, "title": "Another title", "folder": "Inbox"}
+    r = alex.post("/api/reels/ABCDE12345/obsidian", json=other)  # same post under another name / folder
+    assert r.status_code == 409 and "Z-Core/My note.md" in r.json()["detail"]
+    (env["vault"] / "Archive").mkdir()
+    (env["vault"] / "Z-Core" / "My note.md").rename(env["vault"] / "Archive" / "Moved.md")
+    assert alex.post("/api/reels/ABCDE12345/obsidian", json=other).status_code == 409  # moved: still found
+    (env["vault"] / "Archive" / "Moved.md").unlink()
+    assert alex.get("/api/reels/ABCDE12345").json()["existing_note"] is None  # deleted: may be saved again
     assert alex.post("/api/reels/ABCDE12345/obsidian", json={**body, "folder": "../x"}).status_code == 400
     assert wife.post("/api/reels/ABCDE12345/obsidian", json=body).status_code == 400  # no vault
-    assert alex.get("/api/reels/ABCDE12345").json()["exports"]["obsidian"] == "Z-Core/My note.md"
 
 
 def test_bad_input(env):
