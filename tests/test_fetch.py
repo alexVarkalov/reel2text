@@ -88,3 +88,12 @@ def test_youtube_author():
     assert fetch.author(yt) == ("AllieSchnackyArmstrong", "Allie Schnacky")
     assert fetch.platform("https://www.youtube.com/shorts/BGQWPY4IigY") == "YouTube"
     assert fetch.resolve("https://youtube.com/shorts/BGQWPY4IigY?si=x") == "https://www.youtube.com/shorts/BGQWPY4IigY"
+
+
+def test_profile_url():
+    assert fetch.profile_url("jane.doe", "https://www.instagram.com/reel/X/") == "https://www.instagram.com/jane.doe/"
+    assert fetch.profile_url("patrox", "https://www.tiktok.com/@patrox/video/1") == "https://www.tiktok.com/@patrox"
+    assert fetch.profile_url("이랑이0221", "https://www.youtube.com/shorts/X") == (
+        "https://www.youtube.com/@%EC%9D%B4%EB%9E%91%EC%9D%B40221"
+    )
+    assert fetch.profile_url("unknown", "https://www.instagram.com/reel/X/") is None

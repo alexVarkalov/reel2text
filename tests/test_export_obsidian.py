@@ -40,6 +40,7 @@ def test_build_note_follows_template():
     assert "> [!quote]- Transkrypcja\n> Hello world" in note
     assert "# Zero-Links\n- [[00 Video]]\n- [[00 Work]]" in note
     assert "- [@someone — Instagram](https://www.instagram.com/p/ABCDE12345/)" in note
+    assert "- [Some One (@someone)](https://www.instagram.com/someone/)" in note
 
 
 def test_save_note_sanitizes_and_never_overwrites(tmp_path):

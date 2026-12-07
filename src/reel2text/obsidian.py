@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from .fetch import platform
+from .fetch import platform, profile_url
 from .pipeline import ReelResult
 
 _SKIP_DIRS = {".trash", ".obsidian", "Templates"}
@@ -45,11 +45,14 @@ def build_note(r: ReelResult, title: str, body: str, hub_links: list[str], video
     if r.caption:
         sources.append(_callout(t_cap, r.caption))
     links = "\n".join(f"- [[{h}]]" for h in [video_hub, *hub_links])
+    external = f"- [@{r.author} — {platform(r.url)}]({r.url})\n"
+    if profile := profile_url(r.author, r.url):
+        who = f"@{r.author}" if r.author_name in ("", r.author) else f"{r.author_name} (@{r.author})"
+        external += f"- [{who}]({profile})\n"
     return (
         f"{datetime.now():%Y%m%d%H%M}\n\n---\n# {title}\n\n{body.strip()}\n\n"
         + "\n\n".join(sources)
-        + f"\n\n---\n# Zero-Links\n{links}\n---\n# Links\n- .\n---\n# External Links\n"
-        f"- [@{r.author} — {platform(r.url)}]({r.url})\n"
+        + f"\n\n---\n# Zero-Links\n{links}\n---\n# Links\n- .\n---\n# External Links\n{external}"
     )
 
 

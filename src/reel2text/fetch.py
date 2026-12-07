@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import urllib.parse
 import urllib.request
 from functools import lru_cache
 from pathlib import Path
@@ -56,6 +57,20 @@ def platform(url: str) -> str:
     if "youtube.com" in url:
         return "YouTube"
     return "Instagram"
+
+
+_PROFILE_URLS = {
+    "Instagram": "https://www.instagram.com/{}/",
+    "TikTok": "https://www.tiktok.com/@{}",
+    "YouTube": "https://www.youtube.com/@{}",
+}
+
+
+def profile_url(handle: str, post_url: str) -> str | None:
+    """Link to the author's profile on the post's platform, or None when the handle is unknown."""
+    if not handle or handle == "unknown":
+        return None
+    return _PROFILE_URLS[platform(post_url)].format(urllib.parse.quote(handle, safe="._-"))
 
 
 def author(info: dict[str, Any]) -> tuple[str, str]:

@@ -54,7 +54,7 @@ Models are downloaded on first run: Whisper from Hugging Face, EasyOCR into `~/.
 uv run reel2text serve          # opens http://127.0.0.1:8765
 ```
 Paste a link, pick a cost tier (the estimate is computed for that reel), watch the progress, then read the text and the analysis: a summary, a 1–5 score and matching hub notes. Then, with one click:
-- **Obsidian:** save a note in the vault's Video template format with "Save to Inbox" or "Save to Z-Core" (one button per folder in `folders` in the config). Title, body and hubs can be edited first, the source texts are added as collapsed callouts, existing notes are never overwritten.
+- **Obsidian:** save a note in the vault's Video template format with "Save to Inbox" or "Save to Z-Core" (one button per folder in `folders` in the config). Title, body and hubs can be edited first, the source texts are added as collapsed callouts, External Links get the post and the author's profile, existing notes are never overwritten.
 - **Todoist:** create tasks. Claude suggests the wording and one of your existing projects or sections, all of which you can change. A link to the reel and the `reel2text` label are added automatically.
 - **Copy or download:** "Copy summary" (title, gist, points, score, suggested to-dos, link), "Copy everything" (plus transcript, on-screen text and caption) and "Download .md". This is for people without Obsidian or Todoist.
 
