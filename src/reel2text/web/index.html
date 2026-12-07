@@ -61,7 +61,10 @@
   .task { display: grid; grid-template-columns: 22px 1fr; gap: 6px 10px; padding: 10px 0;
           border-top: 1px solid var(--line); }
   .task:first-of-type { border-top: 0; }
+  .task > input[type=checkbox] { align-self: start; margin: 13px 0 0; width: 18px; height: 18px; }
   .task .fields { display: grid; gap: 6px; }
+  .task .title { font-weight: 600; }
+  .task textarea.desc { min-height: 0; font-size: 14px; color: var(--muted); padding: 7px 11px; }
   .task .meta { display: grid; grid-template-columns: 2fr 1fr; gap: 6px; }
   .msg { margin-top: 10px; font-size: 14px; } .msg.ok { color: var(--ok); } .msg.err { color: var(--err); }
   a { color: var(--accent); }
@@ -568,11 +571,16 @@ function addTaskRow(x = {}, checked = true) {
   const idx = dests.findIndex((d) => d.project_id === x.project_id && d.section_id === x.section_id);
   sel.value = idx >= 0 ? idx : 0;
   const input = (value, ph) => { const n = el("input", { value: value || "", placeholder: t(ph) }); n.dataset.i18nPh = ph; return n; };
+  const desc = (value) => {
+    const n = el("textarea", { className: "desc", rows: 2, value: value || "", placeholder: t("td.desc") });
+    n.dataset.i18nPh = "td.desc";
+    return n;
+  };
   const row = el("div", { className: "task" },
     el("input", { type: "checkbox", checked }),
     el("div", { className: "fields" },
-      input(x.content, "td.what"),
-      input(x.description, "td.desc"),
+      Object.assign(input(x.content, "td.what"), { className: "title" }),
+      desc(x.description),
       el("div", { className: "meta" }, sel, input(x.due_string, "td.due"))));
   $("tasks").append(row);
 }
@@ -583,7 +591,7 @@ function links(created) {
 $("create-tasks").onclick = async () => {
   const tasks = [...document.querySelectorAll(".task")].filter((r) => r.querySelector("input[type=checkbox]").checked)
     .map((r) => {
-      const [content, description] = r.querySelectorAll(".fields > input");
+      const content = r.querySelector(".title"), description = r.querySelector(".desc");
       const d = dests[r.querySelector("select").value] || {};
       return { content: content.value.trim(), description: description.value.trim(),
                project_id: d.project_id, section_id: d.section_id, due_string: r.querySelector(".meta input").value.trim() };
