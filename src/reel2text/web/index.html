@@ -201,8 +201,8 @@ const I18N = {
     "share.blocked": "the browser blocked copying",
     "obs.title": "Obsidian note", "obs.notePlaceholder": "Note title", "obs.addHub": "+ add hub…", "obs.remove": "remove",
     "obs.hint": "Source texts are added as collapsed callouts, links go to Zero-Links and External Links.",
-    "obs.saveTo": "Save to {0}", "obs.saved": "Saved: {0} · ", "obs.open": "open in Obsidian",
-    "obs.already": "Already saved: {0}",
+    "obs.saveTo": "Save to {0}", "obs.saved": "Saved: {0}", "obs.open": "open in Obsidian",
+    "obs.already": "A note for this post already exists: {0}",
     "td.title": "Todoist tasks", "td.add": "+ Task", "td.create": "Create tasks",
     "td.none": "Claude found no concrete actions. You can add a task manually.",
     "td.what": "What to do", "td.desc": "Description (the reel link is added automatically)", "td.due": "Due, e.g. tomorrow",
@@ -231,8 +231,8 @@ const I18N = {
     "share.blocked": "браузер не дал скопировать",
     "obs.title": "Заметка в Obsidian", "obs.notePlaceholder": "Заголовок заметки", "obs.addHub": "+ добавить хаб…", "obs.remove": "убрать",
     "obs.hint": "Исходные тексты добавятся свёрнутыми блоками, ссылки — в Zero-Links и External Links.",
-    "obs.saveTo": "Сохранить в {0}", "obs.saved": "Сохранено: {0} · ", "obs.open": "открыть в Obsidian",
-    "obs.already": "Уже сохранено: {0}",
+    "obs.saveTo": "Сохранить в {0}", "obs.saved": "Сохранено: {0}", "obs.open": "открыть в Obsidian",
+    "obs.already": "Заметка об этом посте уже есть: {0}",
     "td.title": "Задачи в Todoist", "td.add": "+ Задача", "td.create": "Создать задачи",
     "td.none": "Claude не нашёл конкретных действий. Можно добавить задачу вручную.",
     "td.what": "Что сделать", "td.desc": "Описание (ссылка на рилс добавится сама)", "td.due": "Срок, напр. завтра",
@@ -263,6 +263,7 @@ const SERVER_RU = [
   ["TikTok photo posts are not supported", "фото-посты TikTok не поддерживаются"],
   ["could not open the TikTok short link", "не удалось открыть короткую ссылку TikTok"],
   ["already exists in", "уже есть в"],
+  ["this post is already saved", "этот пост уже сохранён"],
   ["a note named", "заметка"],
 ];
 
@@ -513,9 +514,14 @@ function renderObsidian() {
   $("note-body").value = reel.note_body;
   selHubs = [...a.hubs];
   drawHubs();
-  const done = reel.exports.obsidian;
-  $("note-msg").className = "msg" + (done ? " ok" : "");
-  $("note-msg").textContent = done ? t("obs.already", done) : "";
+  showSavedNote(reel.existing_note, "obs.already");
+}
+// A note for this post anywhere in the vault: saving again is not allowed.
+function showSavedNote(note, key) {
+  $("save-btns").querySelectorAll("button").forEach((b) => b.disabled = !!note);
+  $("note-msg").className = "msg" + (note ? " ok" : "");
+  $("note-msg").replaceChildren(...(note
+    ? [t(key, note.path), " · ", el("a", { href: note.obsidian_url, textContent: t("obs.open") })] : []));
 }
 function drawHubs() {
   $("hubs").replaceChildren(...selHubs.map((h) => {
@@ -533,11 +539,13 @@ async function saveNote(folder) {
   try {
     const r = await api(`/api/reels/${code}/obsidian`, { method: "POST",
       body: { title: $("note-title").value, body: $("note-body").value, hubs: selHubs, folder } });
-    $("note-msg").className = "msg ok";
-    $("note-msg").replaceChildren(t("obs.saved", r.path), el("a", { href: r.obsidian_url, textContent: t("obs.open") }));
+    reel.existing_note = r;
+    showSavedNote(r, "obs.saved");
     loadHistory();
-  } catch (err) { $("note-msg").className = "msg err"; $("note-msg").textContent = err.message; }
-  finally { btns.forEach((b) => b.disabled = false); }
+  } catch (err) {
+    btns.forEach((b) => b.disabled = false);
+    $("note-msg").className = "msg err"; $("note-msg").textContent = srv(err.message);
+  }
 }
 
 // ---------- Todoist ----------

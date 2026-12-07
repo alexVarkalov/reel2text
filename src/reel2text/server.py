@@ -299,7 +299,16 @@ def get_reel(code: str, p: User) -> dict[str, Any]:
     data.update(analysis=st["analysis"], exports=st["exports"], cost_usd=round(r.cost_usd + st["cost_usd"], 4))
     if st["analysis"]:
         data["note_body"] = analyze.note_body(st["analysis"])
+    if p.vault:
+        found = obsidian.find_note(p.vault, code)
+        data["existing_note"] = _note_ref(p.vault, found) if found else None
     return data
+
+
+def _note_ref(vault: Path, path: Path) -> dict[str, str]:
+    rel = path.relative_to(vault).as_posix()
+    url = "obsidian://open?" + urllib.parse.urlencode({"vault": vault.name, "file": rel}, quote_via=urllib.parse.quote)
+    return {"path": rel, "obsidian_url": url}
 
 
 def _destinations(p: Profile) -> list[dict[str, Any]] | None:
@@ -377,19 +386,17 @@ def save_note(code: str, body: NoteIn, p: User) -> dict[str, Any]:
         raise HTTPException(400, f"folder must be one of: {', '.join(p.folders)}")
     r, st = _load(p, code)
     lang = (st["analysis"] or {}).get("language") or r.language
+    if found := obsidian.find_note(p.vault, code):
+        raise HTTPException(409, f"this post is already saved: {found.relative_to(p.vault).as_posix()}")
     content = obsidian.build_note(r, body.title, body.body, body.hubs, p.video_hub, lang)
     try:
         path = obsidian.save_note(p.vault, body.folder, body.title, content)
     except (FileExistsError, ValueError) as e:
         raise _err(e) from None
-    rel = path.relative_to(p.vault).as_posix()
-    st["exports"]["obsidian"] = rel
+    ref = _note_ref(p.vault, path)
+    st["exports"]["obsidian"] = ref["path"]
     _save(p, code, st)
-    return {
-        "path": rel,
-        "obsidian_url": "obsidian://open?"
-        + urllib.parse.urlencode({"vault": p.vault.name, "file": rel}, quote_via=urllib.parse.quote),
-    }
+    return ref
 
 
 @app.get("/api/obsidian/hubs")
