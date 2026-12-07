@@ -174,7 +174,7 @@ uv run ruff check . && uv run ruff format .
 ```
 Tests replace all external calls. The frame test uses ffmpeg and is skipped if it's missing.
 
-CI (`.github/workflows/ci.yml`) runs on every push to `main` and on every PR: `uv.lock` in sync with `pyproject.toml`, ruff, JS syntax of the page, tests on Linux (Python 3.11–3.13), Windows and macOS. Dependabot proposes dependency updates weekly; yt-dlp gets its own PR, since its releases fix downloads after Instagram changes.
+CI (`.github/workflows/ci.yml`) runs on every push to `main` and on every PR: `uv.lock` in sync with `pyproject.toml`, ruff, JS syntax of the page, tests on Linux (Python 3.11–3.13) and Windows (the server runs there; there is no macOS job, the Mac is only for development). Dependabot proposes dependency updates weekly; yt-dlp gets its own PR, since its releases fix downloads after Instagram changes.
 
 `prototype/reel2text.py` is the original single-file prototype: caption and transcript only.
 
